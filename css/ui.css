@@ -217,7 +217,7 @@ body.panel #canvas{
 @media (max-width:1240px){
   body.topic .work{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   body.topic .left{flex:none;overflow:visible}
-  body.topic .stage{flex:none;height:34vh}
+  body.topic .stage{flex:none;height:34vh;min-height:180px}
   body.topic .explain{height:100%;overflow:auto}
   body.topic .nav .caption{white-space:nowrap}
 }

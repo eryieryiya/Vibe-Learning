@@ -64,7 +64,7 @@ addEventListener("keydown", e=>{
 (function orderTools(){
   const box = document.querySelector(".ex-tools");
   if(!box) return;
-  const order = ["quizBtn", "doubtBtn", null, "editBtn", "polishBtn", "editsBtn", "expandBtn", null, "noteBtn", "metaBtn"];
+  const order = ["quizBtn", "doubtBtn", null, "editBtn", "polishBtn", "rewriteBtn", "editsBtn", "expandBtn", null, "noteBtn", "metaBtn"];
   const map = {};
   [...box.children].forEach(el => { if(el.id) map[el.id] = el; });
   box.innerHTML = "";
