@@ -333,8 +333,30 @@ data/
 
 ## 9. 维护守则
 
-1. 改完必跑 `python selfcheck.py`，要求 `168 passed, 0 failed`。
+1. 改完必跑 `python selfcheck.py`，要求 `219 passed, 0 failed`。
 2. 前端改动后让浏览器 `Ctrl+F5`，普通刷新会命中模块缓存。
 3. 不引入打包器、不引入框架、不改回环绑定、不动端口 8770。
 4. 删数据可以，但先确认用户是否要备份；备份文件本身也要问过再删。
 5. 任何「删 / 覆盖」操作前，先读一遍目标，再动手。
+
+---
+
+## 10. 2026-12-14 自主迭代（对照 GitHub 竞品）
+
+回滚点：`rollback-before-autoloop`（bfb747d）。之后每块单独提交、单独打标签。
+
+| 提交 | 标签 | 做了什么 |
+|---|---|---|
+| f9f54cc | `fsrs` | 排期从 SM-2 换 FSRS-4.5：新增 `fsrs.py`，存 S/D/遗忘次数，间隔按目标记住率反解；SM-2 留开关 |
+| 07302a0 | `autoloop-2` | 设置页加算法与目标记住率；遗忘 4 次标 `leech`；`/api/concept/suggest` 建议连线；`/api/export` 两路导出 |
+| de41d37 | `autoloop-3` | 自测前先自由回忆（engram），`/api/recall` 落库，同日只问一次 |
+| 400342a | `autoloop-4` | 「换个说法」：`/api/rewrite` 只改当前页，旧稿进 edits |
+
+竞品依据写在 `COMPETITORS.md` 第六节。
+
+### 踩过的坑
+
+- `views.js` 里 `const lb` 重复声明，整包模块加载失败，页面退化成「还没有内容」。以后加变量前先 grep 同名。
+- 给 `topic.js` 插入函数时把 `export` 前缀吃掉，`setFocus` 丢失导出，`app.js` 直接不执行。**改完必须 `import()` 逐个模块试一遍**，只跑 `node --check` 不够。
+- 老的 SM-2 用例在换算法后全红。做法是给这些用例显式锁 `algorithm=sm2`，而不是改期望值，避免把回归测试改成「跟着实现走」。
+- `/api/rewrite` 第一次调用碰上模型超时（TimeoutExpired），已把超时放宽到 180s 起。

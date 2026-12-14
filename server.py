@@ -1364,7 +1364,7 @@ def handle_rewrite(b):
     ask = ("这一页的小结是：%s\n要点：%s\n现有正文：\n%s")
     ask = ask % (st.get("caption") or "—", "、".join(st.get("points") or []), old[:1800])
     try:
-        raw = call_pi(ask, system=REWRITE_SYS, timeout=CFG["timeout"])
+        raw = call_pi(ask, system=REWRITE_SYS, timeout=max(180, int(CFG["timeout"])))
         new = raw.strip()
         if new.startswith("```"):
             new = re.sub(r"^```[a-zA-Z]*\n|```$", "", new).strip()
