@@ -278,3 +278,8 @@ body.home .hero{margin-top:6px}
 .slpair span{color:var(--muted);margin:0 8px}
 .slwhy{grid-column:1;font-size:12px;color:var(--muted)}
 .slrow .btn{grid-row:1 / span 2;grid-column:2;align-self:center}
+
+/* 换个说法 */
+.rwrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.rwrow span{flex:1;font-size:13.5px}
+.rwrow .btn{flex:none}

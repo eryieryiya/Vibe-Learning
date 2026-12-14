@@ -1334,6 +1334,51 @@ def export_all(fmt="md"):
     return "\n".join(out)
 
 
+
+REWRITE_SYS = """你在改一页讲义正文。只改这一页，不动别的页、不动图、不动自测题。
+
+三种改法：
+- simpler：句子拆短，删掉从句和修饰，术语保留但第一次出现时给一句解释。
+- example：先给一个具体的、能算或能看到的例子，再回来说明原理。
+- analogy：用一个日常类比开头，类比之后再落回术语。
+
+字数与原文相当，最多多三成。保持 LaTeX 与 Markdown 原样。只输出正文本身，不要标题，不要解释你做了什么。
+""" + LANG_RULES
+
+
+def handle_rewrite(b):
+    """把当前页换个说法重写，旧文进修订记录。"""
+    rec = load_topic(str(b.get("id") or ""))
+    if not rec:
+        return 404, {"error": "no such topic"}
+    spec = rec.get("spec") or {}
+    steps = spec.get("steps") or []
+    idx = int(b.get("page") or 0)
+    if idx < 0 or idx >= len(steps):
+        return 400, {"error": "page out of range"}
+    style = str(b.get("style") or "simpler").strip().lower()
+    if style not in ("simpler", "example", "analogy"):
+        return 400, {"error": "unknown style"}
+    st = steps[idx]
+    old = st.get("detail") or ""
+    ask = ("这一页的小结是：%s\n要点：%s\n现有正文：\n%s")
+    ask = ask % (st.get("caption") or "—", "、".join(st.get("points") or []), old[:1800])
+    try:
+        raw = call_pi(ask, system=REWRITE_SYS, timeout=CFG["timeout"])
+        new = raw.strip()
+        if new.startswith("```"):
+            new = re.sub(r"^```[a-zA-Z]*\n|```$", "", new).strip()
+    except Exception as e:
+        sys.stderr.write("[rewrite-fail] %s\n" % err_brief(e))
+        return 200, {"ok": False, "message": "模型没改出来，稍后再试"}
+    if len(new) < 40:
+        return 200, {"ok": False, "message": "改出来的太短，已放弃"}
+    st["detail"] = new
+    rec.setdefault("edits", []).append({"at": time.time(), "kind": "rewrite", "page": idx,
+                                        "style": style, "before": old})
+    write_rec(rec)
+    return 200, {"ok": True, "page": idx, "detail": new}
+
 def handle_recall(b):
     """记下自测前的那段自由回忆，用来对照这一轮到底漏了什么。"""
     rec = load_topic(str(b.get("id") or ""))
@@ -3794,7 +3839,7 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urllib.parse.urlparse(self.path)
-        if u.path not in ("/api/ask", "/api/clarify", "/api/node", "/api/concept/link", "/api/concept/unlink", "/api/concept/delete", "/api/review", "/api/mynote", "/api/expand", "/api/recall",
+        if u.path not in ("/api/ask", "/api/clarify", "/api/node", "/api/concept/link", "/api/concept/unlink", "/api/concept/delete", "/api/review", "/api/mynote", "/api/expand", "/api/recall", "/api/rewrite",
                           "/api/settings", "/api/schedule", "/api/sweep", "/api/tags",
                           "/api/edit", "/api/rollback", "/api/notes/export",
                           "/api/backfill-tags", "/api/restyle", "/api/topic/meta", "/api/backup", "/api/delete", "/api/restore", "/api/purge", "/api/doubt", "/api/doubt/auto", "/api/doubt/update", "/api/course", "/api/course/learn",
@@ -3818,6 +3863,8 @@ class H(BaseHTTPRequestHandler):
             return self._out(*handle_concept_delete(b))
         if u.path == "/api/concept/unlink":
             return self._out(*handle_concept_unlink(b))
+        if u.path == "/api/rewrite":
+            return self._out(*handle_rewrite(b))
         if u.path == "/api/recall":
             return self._out(*handle_recall(b))
         if u.path == "/api/node":

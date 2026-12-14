@@ -304,6 +304,34 @@ $("#themeBtn").onclick = () => {
 
 // ---------------- 命令面板 ----------------
 
+// 这一页换个说法：simpler / example / analogy 三选一，旧文进修订记录
+export function openRewrite(){
+  if(!S.cur) return;
+  const idx = S.step;
+  const pick = (label, style) =>
+    '<div class="rwrow"><span>' + label + '</span><button class="btn" data-rw="' + style + '">重写</button></div>';
+  openModal("换个说法",
+    '<div class="hintline">只改第 ' + (idx + 1) + ' 页，图和自测不动，旧稿留在修订记录里。</div>'
+    + pick("说得更简单：句子拆短，术语留一句解释", "simpler")
+    + pick("先举一个例子，再讲原理", "example")
+    + pick("用一个日常类比开头", "analogy"),
+    '<button class="btn" id="rwClose">取消</button>');
+  $("#rwClose").onclick = closeModal;
+  document.querySelectorAll("[data-rw]").forEach(b => b.onclick = async () => {
+    const style = b.dataset.rw;
+    b.disabled = true; b.textContent = "重写中…";
+    try{
+      const res = await fetch("/api/rewrite", {method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({id: S.cur.id, page: idx, style: style})});
+      const d = await res.json();
+      if(!d.ok){ b.textContent = d.message || "失败"; b.disabled = false; return; }
+      S.cur.spec.steps[idx].detail = d.detail;
+      closeModal();
+      render();
+    }catch(e){ b.textContent = "网络错误"; b.disabled = false; }
+  });
+}
+
 export function setFocus(on){
   document.body.classList.toggle("focus", on);
   if(on && S.cur){
@@ -312,6 +340,7 @@ export function setFocus(on){
   }
 }
 $("#zoomBtn").onclick = () => setFocus(!document.body.classList.contains("focus"));
+const _rwBtn = $("#rewriteBtn"); if(_rwBtn) _rwBtn.onclick = openRewrite;
 $("#focusExit").onclick = () => setFocus(false);
 
 // ---------------- 删除与回收站 ----------------
