@@ -216,9 +216,23 @@ _RANGES = {
     ("review", "ease", "stepPenalty"): (0.0, 0.6),
     ("review", "ease", "stepPartial"): (0.0, 0.6),
     ("review", "maxInterval"): (1, 3650),
+    ("review", "retention"): (0.70, 0.99),
     ("grading", "timeout"): (5, 180),
     ("generate", "timeout"): (20, 600),
 }
+
+
+_ENUMS = {
+    ("review", "algorithm"): ("fsrs", "sm2"),
+}
+
+
+def _check_enum(path, value):
+    allowed = _ENUMS.get(tuple(path))
+    if not allowed:
+        return None
+    v = str(value or "").strip().lower()
+    return v if v in allowed else False
 
 
 def _merge(base, patch):
@@ -265,6 +279,13 @@ def validate_settings(patch):
                         notes.append("忽略 %s.%s.%s" % (k, kk, k3))
                         continue
                     clean[k][kk][k3] = v3
+                continue
+            enum_v = _check_enum((k, kk), vv)
+            if enum_v is False:
+                notes.append("%s.%s 只接受 %s" % (k, kk, "/".join(_ENUMS[(k, kk)])))
+                continue
+            if enum_v:
+                clean[k][kk] = enum_v
                 continue
             rng = _RANGES.get((k, kk))
             if rng:
@@ -1174,6 +1195,7 @@ def list_concepts():
         tid = c.get("topicId")
         if tid and not os.path.isfile(topic_path(tid)):
             continue
+        rec = load_topic(tid) if tid else {}
         out.append({"id": c.get("id"), "name": c.get("name"),
                     "oneLine": c.get("oneLine") or "",
                     "topicId": c.get("topicId"),
@@ -1181,6 +1203,7 @@ def list_concepts():
                     "links": c.get("links") or [],
                     "status": c.get("status") or {},
                     "generating": bool(c.get("generating")),
+                    "leech": bool(rec.get("leech")),
                     "createdAt": c.get("createdAt", 0)})
     return out
 
@@ -1235,6 +1258,79 @@ def create_concept_from_topic(tid, spec, question):
     save_concept(card)
     return cid
 
+
+
+def concept_suggestions(cid, limit=5):
+    """给这张卡找几个可能相关的卡，只出建议，不自动连线。
+
+    依据：同一个体系 > 共享别名/标题词 > 常常一起出现。
+    已经连过的、自己、没内容的卡都不列。
+    """
+    me = load_concept(cid)
+    if not me:
+        return []
+    linked = {l.get("to") for l in (me.get("links") or [])}
+    mine_sys = set(me.get("systems") or [])
+    mine_text = " ".join([me.get("name") or "", me.get("oneLine") or ""] + list(me.get("aliases") or []))
+    words = set(re.findall(r"[\u4e00-\u9fa5A-Za-z0-9]{2,}", mine_text))
+    out = []
+    for other in list_concepts():
+        oid = other.get("id")
+        if not oid or oid == cid or oid in linked:
+            continue
+        score, why = 0, []
+        if (me.get("name") or "").strip() == (other.get("name") or "").strip():
+            out.append({"id": oid, "name": other.get("name"), "oneLine": other.get("oneLine"),
+                        "score": 10, "why": "同名，可以考虑合并"})
+            continue
+        share = mine_sys & set(other.get("systems") or [])
+        if share:
+            score += 4
+            why.append("同属一个体系")
+        other_text = " ".join([other.get("name") or "", other.get("oneLine") or ""] + list(other.get("aliases") or []))
+        other_words = set(re.findall(r"[\u4e00-\u9fa5A-Za-z0-9]{2,}", other_text))
+        common = {w for w in (words & other_words) if len(w) >= 2}
+        if common:
+            score += min(3, len(common))
+            why.append("都提到「" + "、".join(sorted(common)[:2]) + "」")
+        if score <= 0:
+            continue
+        out.append({"id": oid, "name": other.get("name"), "oneLine": other.get("oneLine"),
+                    "score": score, "why": "；".join(why)})
+    out.sort(key=lambda x: -x["score"])
+    return out[:limit]
+
+
+
+def export_all(fmt="md"):
+    """把全部话题导出成一份文本：md 给阅读，anki 给卡片软件。"""
+    items = []
+    tdir = os.path.dirname(topic_path("x"))
+    for fn_ in sorted(os.listdir(tdir), reverse=True):
+        if not fn_.endswith(".json"):
+            continue
+        rec = load_topic(fn_[:-5])
+        if not rec or not rec.get("spec"):
+            continue
+        items.append(rec)
+    if fmt == "anki":
+        lines = ["#separator:tab", "#html:false", "#columns:front\tback\ttags"]
+        for rec in items:
+            tag = " ".join((rec.get("spec") or {}).get("tags") or [])
+            for q in (rec.get("spec") or {}).get("quiz") or []:
+                front = (q.get("q") or "").replace("\t", " ").replace("\n", " ")
+                back = (q.get("a") or "").replace("\t", " ").replace("\n", " ")
+                if front and back:
+                    lines.append("%s\t%s\t%s" % (front, back, tag))
+        return "\n".join(lines) + "\n"
+    out = ["# Vibe-Pi 导出 · %s" % time.strftime("%Y-%m-%d"), ""]
+    for rec in items:
+        try:
+            out.append(to_markdown(rec))
+            out.append("\n---\n")
+        except Exception:
+            continue
+    return "\n".join(out)
 
 def handle_concept_link(b):
     a, z = str(b.get("from") or ""), str(b.get("to") or "")
@@ -3044,6 +3140,8 @@ def handle_review(b):
                 max_days=int(st["review"].get("maxInterval") or 365))
             fstate["last"] = time.time()
             rec["fsrs"] = fstate
+            if int(fstate.get("lapses") or 0) >= 4:
+                rec.setdefault("leech", {"at": time.time(), "lapses": fstate["lapses"]})
             policy_extra = {"algorithm": "fsrs", "stability": fstate["s"],
                             "difficulty": fstate["d"], "retrievability": r_now}
         else:
@@ -3601,10 +3699,34 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/plan":
             st = load_settings()
             return self._out(200, {"plan": st.get("plan")})
+        if path == "/api/export":
+            q = urllib.parse.parse_qs(u.query)
+            fmt = (q.get("fmt") or ["md"])[0]
+            body = export_all("anki" if fmt == "anki" else "md")
+            ext = "txt" if fmt == "anki" else "md"
+            return self._out(200, body.encode("utf-8"), "text/plain; charset=utf-8",
+                             {"Content-Disposition": 'attachment; filename="vibe-pi-export.%s"' % ext})
         if path == "/api/stats":
             return self._out(200, stats())
         if path == "/api/concepts":
             return self._out(200, {"concepts": list_concepts()})
+        if path == "/api/concept/suggest":
+            q = urllib.parse.parse_qs(u.query)
+            cid0 = (q.get("id") or [""])[0]
+            if cid0:
+                return self._out(200, {"suggestions": concept_suggestions(cid0)})
+            pairs, seen = [], set()
+            for c in list_concepts()[:60]:
+                for s in concept_suggestions(c["id"], limit=2):
+                    key = tuple(sorted([c["id"], s["id"]]))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    pairs.append({"from": {"id": c["id"], "name": c.get("name")},
+                                  "to": {"id": s["id"], "name": s.get("name")},
+                                  "why": s.get("why"), "score": s.get("score")})
+            pairs.sort(key=lambda x: -(x.get("score") or 0))
+            return self._out(200, {"pairs": pairs[:8]})
         if path.startswith("/api/concept/"):
             c = load_concept(path[len("/api/concept/"):])
             if not c:

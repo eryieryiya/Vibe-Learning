@@ -74,6 +74,10 @@ export function showQuality(){
 }
 
 export const SET_FIELDS = [
+  ["排期算法", [
+    ["review.algorithm", "算法（fsrs / sm2）", "text"],
+    ["review.retention", "目标记住率（0.8–0.97）", "number"],
+  ]],
   ["复盘间隔（天）", [
     ["review.firstInterval.wrong", "没想起来", "number"],
     ["review.firstInterval.partial", "有卡顿", "number"],
@@ -853,8 +857,8 @@ export async function showReview(){
   const cs = d.concepts || [];
   const due = cs.filter(c => (c.status || {}).nextReviewAt && c.status.nextReviewAt <= now);
   const soon = cs.filter(c => !(c.status || {}).nextReviewAt || c.status.nextReviewAt > now);
-  const card = (c, extra) => `<div class="rvcard" data-open="${esc(c.id)}">
-      <div class="rvt">${esc(c.name || "")}</div>
+  const card = (c, extra) => `<div class="rvcard${c.leech ? " leech" : ""}" data-open="${esc(c.id)}">
+      <div class="rvt">${esc(c.name || "")}${c.leech ? '<span class="leechtag">反复出错</span>' : ""}</div>
       <div class="rvq">${esc(c.oneLine || "")}</div>
       <div class="rvm">${extra}</div>
     </div>`;
@@ -939,6 +943,10 @@ export async function showSettingsPage(){
     });
     html += '</div></div>';
   });
+  html += '<div class="setblock"><div class="setcap">导出</div>'
+        + '<div class="setrow"><span>全部话题导成一份文件</span>'
+        + '<a class="btn" href="/api/export?fmt=md" download>Markdown</a>'
+        + '<a class="btn" href="/api/export?fmt=anki" download>Anki 卡片</a></div></div>';
   html += '<div class="setacts"><button class="btn primary" id="saveSet2">保存</button>'
         + '<button class="btn" id="resetSet2">恢复默认</button>'
         + '<span class="hintline" id="setMsg">改完立即生效，不用重启</span></div></div>';
@@ -975,6 +983,7 @@ export async function showSettingsPage(){
 // ---------- 知识地图（v4）：一个概念一张卡 ----------
 function conceptTone(c){
   if(c.generating) return "pending";
+  if(c.leech) return "weak";
   const st = c.status || {};
   const now = Date.now() / 1000;
   if(!st.total) return "none";
@@ -995,6 +1004,39 @@ function pollConcept(cid, n){
     }catch(e){}
     pollConcept(cid, n + 1);
   }, 4000);
+}
+
+
+// 建议连线：只出配对，点「连上」才真的写进去
+export async function showSuggestLinks(){
+  let d;
+  try{ d = await (await fetch("/api/concept/suggest")).json(); }catch(e){ d = {}; }
+  const pairs = d.pairs || [];
+  if(!pairs.length){
+    openModal("建议连线", '<div class="hintline">暂时没有找到值得连的两张卡。多学几个概念之后再看。</div>',
+      '<button class="btn primary" id="slClose">好</button>');
+    $("#slClose").onclick = closeModal;
+    return;
+  }
+  const row = (p, i) => `<div class="slrow" data-i="${i}">
+      <div class="slpair"><b>${esc(p.from.name || "")}</b><span>↔</span><b>${esc(p.to.name || "")}</b></div>
+      <div class="slwhy">${esc(p.why || "")}</div>
+      <button class="btn" data-link="${i}">连上</button>
+    </div>`;
+  openModal("建议连线 · " + pairs.length,
+    '<div class="hintline">按体系归属和共同词算出来的候选，连不连由你定。</div>' +
+    pairs.map(row).join(""),
+    '<button class="btn primary" id="slClose">关掉</button>');
+  $("#slClose").onclick = closeModal;
+  document.querySelectorAll("[data-link]").forEach(b => b.onclick = async () => {
+    const p = pairs[+b.dataset.link];
+    b.disabled = true; b.textContent = "连…";
+    try{
+      await fetch("/api/concept/link", {method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({from: p.from.id, to: p.to.id, type: "related", origin: "auto"})});
+      b.textContent = "已连";
+    }catch(e){ b.textContent = "失败"; b.disabled = false; }
+  });
 }
 
 export async function openConcept(cid){
@@ -1140,7 +1182,8 @@ export async function renderHome(){
     : "";
 
   const body = cs.length
-    ? `<div class="maphead"><b>${cs.length}</b> 个概念 · 点击展开</div><div class="mapwrap">${mapSvg(cs)}</div>`
+    ? `<div class="maphead"><b>${cs.length}</b> 个概念 · 点击展开
+         <button class="lnk" id="suggestLinks">建议连线</button></div><div class="mapwrap">${mapSvg(cs)}</div>`
     : `<div class="mapempty">
          <div class="me-t">地图还是空的</div>
          <div class="me-d">写下第一个问题，它会变成这张图上的第一个框。之后的每个问题，都可以挂到它旁边。</div>
@@ -1169,6 +1212,8 @@ export async function renderHome(){
   };
   if(q) q.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); go(); } });
   const gb = box.querySelector("#homeGo"); if(gb) gb.onclick = go;
+  const sl0 = box.querySelector("#suggestLinks");
+  if(sl0) sl0.onclick = showSuggestLinks;
   box.querySelectorAll(".mechip").forEach(c => c.onclick = () => {
     if(q){ q.value = c.dataset.example; q.focus(); }
   });

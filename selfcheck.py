@@ -872,8 +872,57 @@ def t_fsrs():
 
 
 
+def t_auto_features():
+    print("[22] 建议连线 / 导出 / 算法开关")
+    _set_algo("fsrs")
+    spec, _ = S.validate({"title": "甲概念", "summary": "讲甲和乙的关系",
+        "nodes": [{"id": "a", "label": "甲", "rank": 0}, {"id": "b", "label": "乙", "rank": 1}],
+        "edges": [{"from": "a", "to": "b", "label": "导致"}],
+        "steps": [{"caption": "一", "focus": ["a"], "detail": "甲导致乙。", "points": ["甲"]}],
+        "quiz": [{"q": "谁导致谁", "a": "甲导致乙"}]})
+    tid1 = S.save_topic(spec, "甲概念")
+    cid1 = S.create_concept_from_topic(tid1, spec, "甲概念")
+    spec2, _ = S.validate({"title": "乙概念", "summary": "也讲甲和乙",
+        "nodes": [{"id": "a", "label": "甲", "rank": 0}, {"id": "b", "label": "丙", "rank": 1}],
+        "edges": [{"from": "a", "to": "b", "label": "换成"}],
+        "steps": [{"caption": "一", "focus": ["a"], "detail": "甲换成丙。", "points": ["甲"]}],
+        "quiz": [{"q": "换成谁", "a": "丙"}]})
+    tid2 = S.save_topic(spec2, "乙概念")
+    cid2 = S.create_concept_from_topic(tid2, spec2, "乙概念")
+    for c_id in (cid1, cid2):          # 同一体系，建议器才有的放矢
+        card = S.load_concept(c_id)
+        card["systems"] = ["sys-test"]
+        S.save_concept(card)
+
+    sug = S.concept_suggestions(cid1)
+    check("能找到相似卡", any(x["id"] == cid2 for x in sug), sug)
+    check("建议里不出现自己", all(x["id"] != cid1 for x in sug), sug)
+    check("建议带理由", all(x.get("why") for x in sug), sug)
+    S.handle_concept_link({"from": cid1, "to": cid2, "type": "related", "origin": "auto"})
+    sug2 = S.concept_suggestions(cid1)
+    check("连过的卡不再建议", all(x["id"] != cid2 for x in sug2), sug2)
+
+    md = S.export_all("md")
+    anki = S.export_all("anki")
+    check("导出 md 有标题", "# Vibe-Pi 导出" in md and "甲概念" in md, md[:60])
+    check("导出 anki 有表头", anki.startswith("#separator:tab"), anki[:40])
+    check("anki 含问答", "谁导致谁" in anki and "甲导致乙" in anki, anki[:120])
+
+    clean, notes = S.validate_settings({"review": {"algorithm": "wat"}})
+    check("非法算法被拒", "algorithm" not in (clean.get("review") or {}), (clean, notes))
+    clean2, _ = S.validate_settings({"review": {"algorithm": "sm2", "retention": 0.95}})
+    check("合法算法与记住率收下", clean2["review"]["algorithm"] == "sm2"
+          and abs(clean2["review"]["retention"] - 0.95) < 1e-6, clean2["review"])
+
+    for path in (S.concept_path(cid1), S.concept_path(cid2)):
+        if os.path.exists(path): os.remove(path)
+    for path in (S.topic_path(tid1), S.topic_path(tid2)):
+        if os.path.exists(path): os.remove(path)
+
+
+
 if __name__ == "__main__":
-    for fn in (t_extract, t_validate_repairs, t_validate_hard_fail, t_roundtrip, t_gates, t_http_gates, t_retry, t_frontend_syntax, t_notes_and_review, t_grading, t_quality, t_settings, t_robustness, t_followup_patch, t_notes_export, t_topic_boundary, t_round_schedule, t_style_pages, t_clarify, t_concepts, t_concept_cleanup, t_concept_orphan, t_course_concept, t_fsrs):
+    for fn in (t_extract, t_validate_repairs, t_validate_hard_fail, t_roundtrip, t_gates, t_http_gates, t_retry, t_frontend_syntax, t_notes_and_review, t_grading, t_quality, t_settings, t_robustness, t_followup_patch, t_notes_export, t_topic_boundary, t_round_schedule, t_style_pages, t_clarify, t_concepts, t_concept_cleanup, t_concept_orphan, t_course_concept, t_fsrs, t_auto_features):
         fn()
     print("\n%d passed, %d failed" % (len(PASS), len(FAIL)))
     sys.exit(1 if FAIL else 0)
