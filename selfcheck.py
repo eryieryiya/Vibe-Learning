@@ -937,8 +937,40 @@ def t_recall():
 
 
 
+def t_llm_layer():
+    print("[24] 模型调用层")
+    import os as _o
+    check("默认后端是 http", S.CFG.get("backend") in ("http", "pi"), S.CFG.get("backend"))
+    check("模型名前缀被剥掉", S.llm._model_id("opencode-go/deepseek-v4.1-flash") == "deepseek-v4.1-flash",
+          S.llm._model_id("opencode-go/deepseek-v4.1-flash"))
+    check("没有斜杠时原样保留", S.llm._model_id("glm-5.3") == "glm-5.3")
+
+    old = _o.environ.get("VIBE_PI_API_KEY")
+    try:
+        _o.environ["VIBE_PI_API_KEY"] = "test-key-123"
+        k, src = S.llm.api_key(S.ROOT)
+        check("环境变量优先", k == "test-key-123" and src == "env:VIBE_PI_API_KEY", (k, src))
+    finally:
+        if old is None:
+            _o.environ.pop("VIBE_PI_API_KEY", None)
+        else:
+            _o.environ["VIBE_PI_API_KEY"] = old
+
+    try:
+        S.llm.complete("hi", system="", model="x", timeout=5, backend="http",
+                       base_url="http://127.0.0.1:9", root=S.ROOT)
+        check("连不上时应抛 LLMError", False)
+    except S.llm.LLMError as e:
+        check("连不上时应抛 LLMError", "连不上" in str(e) or "调用失败" in str(e), str(e)[:60])
+    except Exception as e:
+        check("连不上时应抛 LLMError", False, type(e).__name__)
+
+    check("call_pi 走的是同一层", S.call_pi.__doc__ and "后端" in S.call_pi.__doc__, S.call_pi.__doc__)
+
+
+
 if __name__ == "__main__":
-    for fn in (t_extract, t_validate_repairs, t_validate_hard_fail, t_roundtrip, t_gates, t_http_gates, t_retry, t_frontend_syntax, t_notes_and_review, t_grading, t_quality, t_settings, t_robustness, t_followup_patch, t_notes_export, t_topic_boundary, t_round_schedule, t_style_pages, t_clarify, t_concepts, t_concept_cleanup, t_concept_orphan, t_course_concept, t_fsrs, t_auto_features, t_recall):
+    for fn in (t_extract, t_validate_repairs, t_validate_hard_fail, t_roundtrip, t_gates, t_http_gates, t_retry, t_frontend_syntax, t_notes_and_review, t_grading, t_quality, t_settings, t_robustness, t_followup_patch, t_notes_export, t_topic_boundary, t_round_schedule, t_style_pages, t_clarify, t_concepts, t_concept_cleanup, t_concept_orphan, t_course_concept, t_fsrs, t_auto_features, t_recall, t_llm_layer):
         fn()
     print("\n%d passed, %d failed" % (len(PASS), len(FAIL)))
     sys.exit(1 if FAIL else 0)

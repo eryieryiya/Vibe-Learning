@@ -12,6 +12,7 @@ import os, re, sys, json, time, uuid, shutil, subprocess, threading, urllib.pars
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import fsrs
+import llm
 import sys as _sys
 if _sys.stderr is None:  # pythonw 无控制台，所有日志写入会炸
     _sys.stderr = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'stderr.log'), 'a', encoding='utf-8')
@@ -30,10 +31,23 @@ LOG_DIR = os.path.join(ROOT, "logs")
 os.makedirs(CORRUPT_DIR, exist_ok=True)
 os.makedirs(LOG_DIR, exist_ok=True)
 
+def _boot_config():
+    try:
+        with open(os.path.join(ROOT, "config.json"), encoding="utf-8") as f:
+            d = json.load(f)
+            return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+_BOOT = _boot_config()
+
 CFG = {
-    "provider": os.environ.get("PI_PROVIDER", "opencode-go"),
+    "backend": os.environ.get("PI_BACKEND", _BOOT.get("backend", "http")),
+    "base_url": os.environ.get("VIBE_PI_BASE_URL", _BOOT.get("base_url", llm.DEFAULT_BASE)),
+    "provider": os.environ.get("PI_PROVIDER", _BOOT.get("provider", "opencode-go")),
     "model": os.environ.get("PI_MODEL", "opencode-go/deepseek-v4.1-flash"),
-    "timeout": int(os.environ.get("PI_TIMEOUT", "120")),
+    "timeout": int(os.environ.get("PI_TIMEOUT", "240")),
     "port": int(os.environ.get("PORT", "8770")),
     "host": os.environ.get("HOST", "127.0.0.1"),
     # 评分与核查：用便宜的模型，别烧生成模型的额度
@@ -417,37 +431,17 @@ def page_hint():
 
 
 def call_pi(question, note=None, system=None, model=None, timeout=None):
+    """一处出口：prompt + system → 文本。后端由 CFG["backend"] 决定（http | pi）。"""
     if system is None:
         system = SYSTEM + page_hint()
     prompt = question if not note else question + "\n\n" + note
-    args = [shutil.which("node") or "node", pi_cli(), "-p",
-            "--provider", CFG["provider"], "--model", model or CFG["model"],
-            "--mode", "json", "--no-tools", "--no-extensions", "--no-skills",
-            "--no-context-files", "--no-prompt-templates", "--thinking", "off",
-            "--no-session", "--system-prompt", system, "--", prompt]
-    p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8",
-                       errors="replace", timeout=timeout or CFG["timeout"])
-    text, err = "", None
-    for line in (p.stdout or "").splitlines():
-        line = line.strip()
-        if not line.startswith("{"):
-            continue
-        try:
-            ev = json.loads(line)
-        except Exception:
-            continue
-        if ev.get("type") == "message_end":
-            m = ev.get("message", {})
-            if m.get("role") == "assistant":
-                if m.get("errorMessage"):
-                    err = m["errorMessage"]
-                for c in (m.get("content") or []):
-                    if c.get("type") == "text":
-                        text += c.get("text", "")
-    if not text:
-        raise RuntimeError((err or (p.stderr or "")[:400] or "empty reply").strip())
-    return text
-
+    return llm.complete(prompt, system=system,
+                        model=model or CFG["model"],
+                        timeout=timeout or CFG["timeout"],
+                        backend=CFG["backend"],
+                        base_url=CFG["base_url"],
+                        provider=CFG["provider"],
+                        root=ROOT)
 
 FOLLOWUP_SYSTEM = """学生已经看过一张讲解图，现在提出追问。你的任务是把图**长出来**，不是重画。
 
@@ -4058,10 +4052,18 @@ def scan_corrupt():
 
 def main():
     scan_corrupt()
-    if not os.path.isfile(pi_cli()):
-        print("[warn] 找不到 pi：%s  —— 先跑 npm i -g @earendil-works/pi-coding-agent" % pi_cli(), file=sys.stderr)
+    if CFG["backend"] == "pi":
+        if not os.path.isfile(pi_cli()):
+            print("[warn] 找不到 pi：%s —— 改用 PI_BACKEND=http" % pi_cli(), file=sys.stderr)
+    else:
+        key, src = llm.api_key(ROOT)
+        if key:
+            print("[llm] http 后端，密钥来自 %s" % src)
+        else:
+            print("[warn] 没有 API key：设 VIBE_PI_API_KEY，或写 data/config.json", file=sys.stderr)
     srv = ThreadingHTTPServer((CFG["host"], CFG["port"]), H)
-    print("[ok] http://%s:%d  model=%s  data=%s" % (CFG["host"], CFG["port"], CFG["model"], ROOT))
+    print("[ok] http://%s:%d  backend=%s model=%s  data=%s"
+          % (CFG["host"], CFG["port"], CFG["backend"], CFG["model"], ROOT))
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

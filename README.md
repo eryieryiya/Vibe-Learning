@@ -6,16 +6,22 @@
 
 ## 跑起来
 
-依赖三件，缺一件就是「自检全绿但点生成没反应」：
+依赖两件，缺一件就是「自检全绿但点生成没反应」：
 
 | 依赖 | 这台机器实测 | 用途 |
 |---|---|---|
 | Python 3.9+ | 3.11.15（纯标准库，无需 pip install） | 跑 `server.py` / `daemon.py` |
-| Node.js | v24.12.0 | 载入 pi 的 CLI（`node <cli.js>`） |
-| `@earendil-works/pi-coding-agent` | 1.8.0，全局装在 `$(npm prefix -g)/node_modules/@earendil-works/pi-coding-agent` | 模型出口 |
-| `OPENCODE_API_KEY` | 用户级环境变量（51 字符） | pi 认证，缺了报 `No API key found for opencode-go` |
+| 一个 API key | `VIBE_PI_API_KEY`，或写在 `data/config.json` | 模型出口 |
 
-`server.py` 找不到 `pi` 命令不要紧，它按包路径找 `dist/bundle/cli.js`；`PI_CLI` 可显式指定。
+模型调用走 OpenAI 兼容接口（默认 `https://opencode.ai/zen/go/v1`），不再需要安装 pi / Node。
+优先级：环境变量 `VIBE_PI_API_KEY` → `data/config.json` 的 `api_key` → 旧的 `~/.pi/agent/auth.json`（只读兼容）。
+
+```json
+// data/config.json
+{ "backend": "http", "base_url": "https://opencode.ai/zen/go/v1", "api_key": "***" }
+```
+
+想回到旧路子：设 `PI_BACKEND=pi`（需要 pi 已安装）。
 
 双击 `start.bat`，或：
 
