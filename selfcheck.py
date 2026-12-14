@@ -921,8 +921,24 @@ def t_auto_features():
 
 
 
+def t_recall():
+    print("[23] 自测前的自由回忆")
+    spec = _mk_spec(detail="甲导致乙，先有甲再有乙。")
+    tid = S.save_topic(spec, "回忆测试")
+    code, out = S.handle_recall({"id": tid, "text": "我记得是甲导致乙"})
+    rec = S.load_topic(tid)
+    check("回忆能存下来", code == 200 and out.get("ok") and rec["recalls"], rec.get("recalls"))
+    check("记了字数和时间", out.get("chars") == 8 and rec["recalls"][-1].get("atText"), out)
+    code2, _ = S.handle_recall({"id": "不存在", "text": "x"})
+    check("话题不存在返回 404", code2 == 404, code2)
+    st = S.load_settings()
+    check("设置里有回忆开关且默认开", (st.get("recall") or {}).get("on") is True, st.get("recall"))
+    os.remove(S.topic_path(tid))
+
+
+
 if __name__ == "__main__":
-    for fn in (t_extract, t_validate_repairs, t_validate_hard_fail, t_roundtrip, t_gates, t_http_gates, t_retry, t_frontend_syntax, t_notes_and_review, t_grading, t_quality, t_settings, t_robustness, t_followup_patch, t_notes_export, t_topic_boundary, t_round_schedule, t_style_pages, t_clarify, t_concepts, t_concept_cleanup, t_concept_orphan, t_course_concept, t_fsrs, t_auto_features):
+    for fn in (t_extract, t_validate_repairs, t_validate_hard_fail, t_roundtrip, t_gates, t_http_gates, t_retry, t_frontend_syntax, t_notes_and_review, t_grading, t_quality, t_settings, t_robustness, t_followup_patch, t_notes_export, t_topic_boundary, t_round_schedule, t_style_pages, t_clarify, t_concepts, t_concept_cleanup, t_concept_orphan, t_course_concept, t_fsrs, t_auto_features, t_recall):
         fn()
     print("\n%d passed, %d failed" % (len(PASS), len(FAIL)))
     sys.exit(1 if FAIL else 0)

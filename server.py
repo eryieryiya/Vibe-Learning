@@ -196,6 +196,7 @@ DEFAULT_SETTINGS = {
                 "autoRevise": True, "model": CFG["critic_model"]},
     "generate": {"model": CFG["model"], "timeout": CFG["timeout"],
                  "pages": "auto"},   # auto 或 2/3/4/5/6，钉死页数
+    "recall": {"on": True},          # 自测前先写一遍记得的内容
     # 学习计划：默认 auto（SM-2），其余是自选节奏
     "plan": {
         "mode": "auto",                 # auto | relaxed | steady | dense | custom
@@ -1331,6 +1332,21 @@ def export_all(fmt="md"):
         except Exception:
             continue
     return "\n".join(out)
+
+
+def handle_recall(b):
+    """记下自测前的那段自由回忆，用来对照这一轮到底漏了什么。"""
+    rec = load_topic(str(b.get("id") or ""))
+    if not rec:
+        return 404, {"error": "no such topic"}
+    text = str(b.get("text") or "").strip()[:2000]
+    rec.setdefault("recalls", []).append({
+        "at": time.time(),
+        "atText": datetime.datetime.now().isoformat(timespec="seconds"),
+        "text": text,
+    })
+    write_rec(rec)
+    return 200, {"ok": True, "count": len(rec["recalls"]), "chars": len(text)}
 
 def handle_concept_link(b):
     a, z = str(b.get("from") or ""), str(b.get("to") or "")
@@ -3778,7 +3794,7 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urllib.parse.urlparse(self.path)
-        if u.path not in ("/api/ask", "/api/clarify", "/api/node", "/api/concept/link", "/api/concept/unlink", "/api/concept/delete", "/api/review", "/api/mynote", "/api/expand",
+        if u.path not in ("/api/ask", "/api/clarify", "/api/node", "/api/concept/link", "/api/concept/unlink", "/api/concept/delete", "/api/review", "/api/mynote", "/api/expand", "/api/recall",
                           "/api/settings", "/api/schedule", "/api/sweep", "/api/tags",
                           "/api/edit", "/api/rollback", "/api/notes/export",
                           "/api/backfill-tags", "/api/restyle", "/api/topic/meta", "/api/backup", "/api/delete", "/api/restore", "/api/purge", "/api/doubt", "/api/doubt/auto", "/api/doubt/update", "/api/course", "/api/course/learn",
@@ -3802,6 +3818,8 @@ class H(BaseHTTPRequestHandler):
             return self._out(*handle_concept_delete(b))
         if u.path == "/api/concept/unlink":
             return self._out(*handle_concept_unlink(b))
+        if u.path == "/api/recall":
+            return self._out(*handle_recall(b))
         if u.path == "/api/node":
             return self._out(*handle_node_note(b))
         if u.path == "/api/clarify":

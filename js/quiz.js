@@ -13,8 +13,47 @@ export async function startQuiz(topicId){
     openModal("自测", '<div class="placeholder-note">这条没有自测题。点「补详解」可以补上，或重新画一条。</div>', "");
     return;
   }
+  // 先回忆再做题：不看讲解，写下还记得的（engram 的做法，检索比重读有效）
+  const askRecall = await shouldAskRecall(id);
+  if(askRecall){
+    openRecallStep(id, quiz);
+    return;
+  }
   S.quiz = {id: id, quiz: quiz, i: 0, done: false};
   renderQuiz();
+}
+
+
+
+// ---------- 自由回忆 ----------
+async function shouldAskRecall(id){
+  try{
+    const st = await (await fetch("/api/settings")).json();
+    if(!((st.settings || {}).recall || {}).on) return false;
+    const rec = await (await fetch("/api/topic/" + id)).json();
+    const today = new Date().toISOString().slice(0, 10);
+    const done = (rec.recalls || []).some(r => (r.atText || "").slice(0, 10) === today);
+    return !done;
+  }catch(e){ return false; }
+}
+
+function openRecallStep(id, quiz){
+  openModal("先回忆，再做题",
+    '<div class="hintline">不看讲解，写下你还记得的内容。写完再往下，能看到自己漏在哪。</div>'
+    + '<textarea class="answer" id="rc" placeholder="例如：三种遍历的区别是……根什么时候访问……" style="min-height:120px"></textarea>',
+    '<button class="btn" id="rcSkip">跳过</button><button class="btn primary" id="rcGo">写完了</button>');
+  const go = $("#rcGo"), skip = $("#rcSkip");
+  const next = () => { S.quiz = {id: id, quiz: quiz, i: 0, done: false}; renderQuiz(); };
+  skip.onclick = next;
+  go.onclick = async () => {
+    const text = ($("#rc").value || "").trim();
+    go.disabled = true; go.textContent = "记下…";
+    try{
+      await fetch("/api/recall", {method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({id: id, text: text})});
+    }catch(e){}
+    next();
+  };
 }
 
 export function renderQuiz(){

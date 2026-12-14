@@ -74,6 +74,9 @@ export function showQuality(){
 }
 
 export const SET_FIELDS = [
+  ["自测前", [
+    ["recall.on", "先写一遍记得的（自由回忆）", "bool"],
+  ]],
   ["排期算法", [
     ["review.algorithm", "算法（fsrs / sm2）", "text"],
     ["review.retention", "目标记住率（0.8–0.97）", "number"],
