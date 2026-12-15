@@ -24,12 +24,60 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]any{"error": "bad json"})
 		return
 	}
-	q := strings.TrimSpace(str(body["question"]))
-	if q == "" {
-		q = strings.TrimSpace(str(body["q"]))
+	rawQ := strings.TrimSpace(str(body["question"]))
+	if rawQ == "" {
+		rawQ = strings.TrimSpace(str(body["q"]))
+	}
+	q, intent := splitIntent(rawQ)
+	mode := strings.ToLower(strings.TrimSpace(str(body["mode"])))
+	if mode == "" {
+		mode = intent
+	}
+	if mode != "new" && mode != "follow" {
+		mode = ""
 	}
 	if q == "" {
 		writeJSON(w, 400, map[string]any{"error": "empty question"})
+		return
+	}
+	if len([]rune(q)) > 300 {
+		writeJSON(w, 400, map[string]any{"error": "question too long"})
+		return
+	}
+	t0 := time.Now()
+	// 追问：带 topicId（且 mode 不是 new）就留在这张图里；否则走新建
+	topicID := ""
+	if mode != "new" {
+		topicID = strings.TrimSpace(str(body["topicId"]))
+	}
+	if topicID != "" {
+		res, errMsg := s.askFollowup(topicID, q, mode == "follow")
+		if errMsg != "" {
+			writeJSON(w, 404, map[string]any{"error": errMsg})
+			return
+		}
+		out := map[string]any{}
+		for k, v := range res {
+			out[k] = v
+		}
+		out["id"] = topicID
+		m := mode
+		if m == "" {
+			m = "auto"
+		}
+		out["mode"] = m
+		out["elapsed"] = float64(int(time.Since(t0).Seconds()*10+0.5)) / 10
+		if str(res["kind"]) == "patch" {
+			rec, _ := s.Store.ReadTopic(topicID)
+			out["spec"] = rec["spec"]
+			out["turns"] = rec["turns"]
+			out["quality"] = rec["quality"]
+			delete(out, "info")
+			if info, ok := res["info"]; ok {
+				out["info"] = info
+			}
+		}
+		writeJSON(w, 200, out)
 		return
 	}
 

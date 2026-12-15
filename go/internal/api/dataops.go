@@ -371,7 +371,7 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request) {
 	}
 	st["detail"] = detail
 	st["editedBy"] = "user"
-	now := float64(time.Now().Unix())
+	now := float64(time.Now().UnixNano()) / 1e9
 	rec["updatedAt"] = now
 	edits, _ := rec["edits"].([]any)
 	edits = append(edits, map[string]any{"at": now, "source": "user", "stepIndex": idx,
@@ -434,6 +434,10 @@ func (s *Server) rollback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) editsGet(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, 404, map[string]any{"error": "not found"})
+		return
+	}
 	tid := strings.TrimPrefix(r.URL.Path, "/api/edits/")
 	rec, err := s.Store.ReadTopic(tid)
 	if err != nil {
@@ -856,7 +860,7 @@ func (s *Server) backup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if str(b["action"]) == "restore" {
-		writeJSON(w, 200, map[string]any{"ok": false, "message": "Go 版暂未实现备份恢复，请用 Python 版或手动解压"})
+		s.backupRestore(w, str(b["name"]))
 		return
 	}
 	bd := s.dir("backups")
@@ -872,31 +876,30 @@ func (s *Server) backup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	zw := zip.NewWriter(f)
-	for _, sub := range []string{"topics", "concepts", "courses", "notes", "settings.json", "config.json"} {
-		src := filepath.Join(s.Store.Root, sub)
-		if fi, err := os.Stat(src); err == nil && !fi.IsDir() {
-			if w2, err := zw.Create(sub); err == nil {
-				if b, err := os.ReadFile(src); err == nil {
-					_, _ = w2.Write(b)
-				}
-			}
+	for _, sub := range []string{"topics", "courses", "notes"} {
+		d := filepath.Join(s.Store.Root, sub)
+		entries, err := os.ReadDir(d)
+		if err != nil {
 			continue
 		}
-		_ = filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
-			if err != nil || info.IsDir() {
-				return nil
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
 			}
-			rel, _ := filepath.Rel(s.Store.Root, p)
-			w2, err := zw.Create(filepath.ToSlash(rel))
+			w2, err := zw.Create(sub + "/" + e.Name())
 			if err != nil {
-				return nil
+				continue
 			}
-			if fh, err := os.Open(p); err == nil {
+			if fh, err := os.Open(filepath.Join(d, e.Name())); err == nil {
 				_, _ = io.Copy(w2, fh)
 				fh.Close()
 			}
-			return nil
-		})
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(s.Store.Root, "settings.json")); err == nil {
+		if w2, err := zw.Create("settings.json"); err == nil {
+			_, _ = w2.Write(b)
+		}
 	}
 	_ = zw.Close()
 	_ = f.Close()

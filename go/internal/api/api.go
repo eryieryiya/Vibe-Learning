@@ -71,6 +71,28 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/term/", s.termLookup)
 	mux.HandleFunc("/api/notes/list", s.notesList)
 	mux.HandleFunc("/api/backup", s.backup)
+	// 第二批：标题标签、计划、质检状态、写标签、澄清
+	mux.HandleFunc("/api/topic/meta", s.topicMeta)
+	mux.HandleFunc("/api/plan", s.plan)
+	mux.HandleFunc("/api/quality/", s.qualityGet)
+	mux.HandleFunc("/api/tags", s.tags)
+	mux.HandleFunc("/api/clarify", s.clarify)
+	// 第三批：笔记三件套、课程绑定与解绑
+	mux.HandleFunc("/api/notes/index", s.notesIndex)
+	mux.HandleFunc("/api/notes/export", s.notesExport)
+	mux.HandleFunc("/api/note/", s.noteGet)
+	mux.HandleFunc("/api/course/link", s.courseLink)
+	mux.HandleFunc("/api/unlink", s.unlink)
+	// 第四批：补详解、文风重写、疑点自动核查
+	mux.HandleFunc("/api/expand", s.expand)
+	mux.HandleFunc("/api/restyle", s.restyle)
+	mux.HandleFunc("/api/doubt/auto", s.doubtAuto)
+	// 第五批：体系生成、周报、复检、批量打标
+	mux.HandleFunc("/api/course", s.courseCreate)
+	mux.HandleFunc("/api/course/learn", s.courseLearn)
+	mux.HandleFunc("/api/report", s.report)
+	mux.HandleFunc("/api/sweep", s.sweep)
+	mux.HandleFunc("/api/backfill-tags", s.backfillTags)
 	mux.Handle("/", s.staticHandler())
 	return mux
 }

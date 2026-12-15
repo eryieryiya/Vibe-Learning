@@ -187,6 +187,7 @@ vibepi/
 | Go 第五刀：生成链路 | **已完成（基础版）** | llm 流式客户端、extract_json/validate 平移、/api/ask 落盘话题与概念卡；实测 50s/4 页 |
 | Go 第六刀：整站可跑 | **已完成** | 静态文件服务、设置写入、连线/建议/删除、节点注释、改写、回忆、导出 |
 | Go 第七刀：数据类接口 | **已完成** | 疑点、回收站、手改回滚、排期、我的笔记、搜索、术语、笔记清单、备份清单/创建；`tools/parity_misc.py` 9 项差异 0 |
-| 切换 | 未开始 | 双栈并行中：Python 8770、Go 8771（浏览器实测首页与概念页正常） |
+| Go 第八刀：按 `docs/SPEC-go-remaining.md` 收尾 | **已完成** | 自动评分（含覆盖判定）、追问、备份恢复、体系生成/学习/绑定/解绑、clarify/expand/restyle/doubt-auto/quality/report/sweep/tags/backfill-tags、笔记索引/导出/单篇、meta、plan；`tools/parity_round2.py` 全项差异 0 |
+| 切换 | 未开始 | 双栈并行中：Python 8770、Go 8771（浏览器实测首页、概念页、设置保存正常） |
 
 跑对比：`python tools/parity.py`，退出码 0 表示两侧契约一致。

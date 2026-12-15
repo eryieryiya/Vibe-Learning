@@ -42,18 +42,31 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 	if !hasScore {
 		rawScore, hasScore = body["score"]
 	}
-	if !hasScore || rawScore == nil {
-		// Go 侧还没有自动评分模型：请前端走自评，与 Python 在模型不可用时的返回一致
-		writeJSON(w, 200, map[string]any{"ok": false, "source": "self",
-			"message": "自动评分不可用，请自评"})
-		return
-	}
-	score := intOf(rawScore)
-	if score < 1 || score > 3 {
-		writeJSON(w, 400, map[string]any{"error": "selfScore must be 1-3"})
-		return
-	}
+	var auto map[string]any
+	score := 0
 	source := "self"
+	if !hasScore || rawScore == nil {
+		// 自动评分：越界题号先挡掉，再交给 grade_answer；模型不可用则请前端自评
+		if qi < 0 || qi >= len(quiz) {
+			writeJSON(w, 400, map[string]any{"error": "no such question"})
+			return
+		}
+		q, _ := quiz[qi].(map[string]any)
+		auto = s.gradeAnswer(str(rec["question"]), str(q["a"]), detailContext(spec), answer)
+		if auto == nil {
+			writeJSON(w, 200, map[string]any{"ok": false, "source": "self",
+				"message": "自动评分不可用，请自评"})
+			return
+		}
+		score = intOf(auto["score"])
+		source = "auto"
+	} else {
+		score = intOf(rawScore)
+		if score < 1 || score > 3 {
+			writeJSON(w, 400, map[string]any{"error": "selfScore must be 1-3"})
+			return
+		}
+	}
 
 	reviews, _ := rec["reviews"].([]any)
 	overrode := false
@@ -66,8 +79,7 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 		if m == nil {
 			continue
 		}
-		auto, _ := m["auto"].(bool)
-		if intOf(m["qIndex"]) == qi && auto && now-floatOf(m["at"]) < 900 {
+		if intOf(m["qIndex"]) == qi && isAutoTruthy(m["auto"]) && now-floatOf(m["at"]) < 900 {
 			m["override"] = true
 			m["selfScore"] = score
 			m["finalScore"] = score
@@ -99,8 +111,11 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 	if !overrode {
 		entry := map[string]any{
 			"at": now, "qIndex": qi, "answer": answer, "round": rnd,
-			"auto": nil, "selfScore": score, "override": false,
+			"auto": auto, "selfScore": nil, "override": false,
 			"finalScore": score, "source": source, "policy": nil,
+		}
+		if auto == nil {
+			entry["selfScore"] = score
 		}
 		reviews = append(reviews, entry)
 		rec["reviews"] = reviews
@@ -252,6 +267,11 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 		out["intervalDays"] = days
 		out["nextReviewAt"] = rec["nextReviewAt"]
 		out["policy"] = rec["policy"]
+	}
+	if auto != nil {
+		for _, k := range []string{"verdict", "missing", "correction", "covered", "rubric", "elapsed"} {
+			out[k] = auto[k]
+		}
 	}
 	writeJSON(w, 200, out)
 }

@@ -24,6 +24,21 @@ func (s *Server) client() *llm.Client {
 	return llm.NewClient(s.LLMBase, key, model, 240*time.Second)
 }
 
+// clientWith 指定模型与超时（自动评分按 grading.model / grading.timeout 走）。
+func (s *Server) clientWith(model string, timeoutSec int) *llm.Client {
+	key, _ := llm.APIKey(s.Store.Root)
+	if model == "" {
+		model = s.Model
+	}
+	if model == "" {
+		model = "opencode-go/deepseek-v4.1-flash"
+	}
+	if timeoutSec <= 0 {
+		timeoutSec = 240
+	}
+	return llm.NewClient(s.LLMBase, key, model, time.Duration(timeoutSec)*time.Second)
+}
+
 func (s *Server) readBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
 	var b map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
@@ -557,6 +572,22 @@ func (s *Server) settingsSave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "settings": cur, "notes": notes})
 }
 
+// ranges 对应 Python 的 _RANGES；越界夹到边界并写一条 notes。
+var ranges = map[string][2]float64{
+	"review.firstInterval.wrong":  {1, 365},
+	"review.firstInterval.partial": {1, 365},
+	"review.firstInterval.good":   {1, 365},
+	"review.growth.partial":       {1.0, 3.0},
+	"review.ease.start":           {1.3, 3.0},
+	"review.ease.min":             {1.0, 2.5},
+	"review.ease.stepPenalty":     {0.0, 0.6},
+	"review.ease.stepPartial":     {0.0, 0.6},
+	"review.maxInterval":          {1, 3650},
+	"review.retention":            {0.70, 0.99},
+	"grading.timeout":             {5, 180},
+	"generate.timeout":            {20, 600},
+}
+
 func (s *Server) applySettings(cur map[string]any, patch map[string]any) []string {
 	notes := []string{}
 	for k, v := range patch {
@@ -577,27 +608,72 @@ func (s *Server) applySettings(cur map[string]any, patch map[string]any) []strin
 			}
 			if sub2, ok := old.(map[string]any); ok {
 				if patch2, ok := vv.(map[string]any); ok {
-					for k3, v3 := range patch2 {
-						if _, ok := sub2[k3]; ok {
-							sub2[k3] = v3
-						}
-					}
+					s.setGroup(cur, k+"."+kk, sub2, patch2, &notes)
 				}
 				continue
 			}
-			if k == "review" && kk == "algorithm" {
-				a := strings.ToLower(strings.TrimSpace(str(vv)))
-				if a == "fsrs" || a == "sm2" {
-					grp[kk] = a
-				} else {
-					notes = append(notes, "review.algorithm 只接受 fsrs/sm2")
-				}
-				continue
-			}
-			grp[kk] = vv
+			s.setOne(k+"."+kk, grp, kk, vv, &notes)
 		}
 	}
 	return notes
+}
+
+func (s *Server) setGroup(cur map[string]any, path string, grp map[string]any, patch map[string]any, notes *[]string) {
+	for k3, v3 := range patch {
+		if _, ok := grp[k3]; !ok {
+			*notes = append(*notes, "忽略 "+path+"."+k3)
+			continue
+		}
+		s.setOne(path+"."+k3, grp, k3, v3, notes)
+	}
+}
+
+func (s *Server) setOne(full string, grp map[string]any, key string, val any, notes *[]string) {
+	if full == "review.algorithm" {
+		a := strings.ToLower(strings.TrimSpace(str(val)))
+		if a == "fsrs" || a == "sm2" {
+			grp[key] = a
+		} else {
+			*notes = append(*notes, "review.algorithm 只接受 fsrs/sm2")
+		}
+		return
+	}
+	if rng, ok := ranges[full]; ok {
+		f, ok2 := toF(val)
+		if !ok2 {
+			*notes = append(*notes, full+" 不是数字，已忽略")
+			return
+		}
+		// 整型项按整数写回，避免 "1" 变 "1.0" 的抖动
+		if rng[0] == float64(int(rng[0])) && rng[1] == float64(int(rng[1])) && !strings.Contains(full, "retention") &&
+			!strings.Contains(full, "growth") && !strings.Contains(full, "ease") {
+			n := int(f + 0.5)
+			if n < int(rng[0]) {
+				n = int(rng[0])
+			}
+			if n > int(rng[1]) {
+				n = int(rng[1])
+			}
+			if float64(n) != f {
+				*notes = append(*notes, full+" 超出范围，已夹到 "+strconvItoa(n))
+			}
+			grp[key] = n
+			return
+		}
+		if f < rng[0] {
+			f = rng[0]
+		}
+		if f > rng[1] {
+			f = rng[1]
+		}
+		grp[key] = f
+		return
+	}
+	grp[key] = val
+}
+
+func strconvItoa(n int) string {
+	return fmt.Sprintf("%d", n)
 }
 
 func numOf(v any) float64 {

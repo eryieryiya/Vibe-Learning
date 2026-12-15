@@ -14,17 +14,39 @@ import (
 var promptsJSON []byte
 
 var systemPrompt, nodeSys, rewriteSys string
+var gradeSys, followupSys, courseSys, clarifySys, doubtResolver, criticSys, reviseSys, styleFixSys string
 
 func init() {
 	var d struct {
-		System     string `json:"system"`
-		NodeSys    string `json:"node_sys"`
-		RewriteSys string `json:"rewrite_sys"`
+		System        string `json:"system"`
+		NodeSys       string `json:"node_sys"`
+		RewriteSys    string `json:"rewrite_sys"`
+		GradeSys      string `json:"grade_sys"`
+		FollowupSys   string `json:"followup_sys"`
+		CourseSys     string `json:"course_sys"`
+		ClarifySys    string `json:"clarify_sys"`
+		DoubtResolver string `json:"doubt_resolver"`
+		CriticSys     string `json:"critic_sys"`
+		ReviseSys     string `json:"revise_sys"`
+		StyleFixSys   string `json:"style_fix_sys"`
 	}
 	if json.Unmarshal(promptsJSON, &d) == nil {
 		systemPrompt, nodeSys, rewriteSys = d.System, d.NodeSys, d.RewriteSys
+		gradeSys, followupSys, courseSys = d.GradeSys, d.FollowupSys, d.CourseSys
+		clarifySys, doubtResolver, criticSys, reviseSys = d.ClarifySys, d.DoubtResolver, d.CriticSys, d.ReviseSys
+		styleFixSys = d.StyleFixSys
 	}
 }
+
+// 各专用提示词与 Python 同源，不要在此改写。
+func GradeSystem() string       { return gradeSys }
+func FollowupSystem() string    { return followupSys }
+func CourseSystem() string      { return courseSys }
+func ClarifySystem() string     { return clarifySys }
+func DoubtResolverSystem() string { return doubtResolver }
+func CriticSystem() string      { return criticSys }
+func ReviseSystem() string      { return reviseSys }
+func StyleFixSystem() string    { return styleFixSys }
 
 // NodeSystem / RewriteSystem 给节点注释与改写用，原文同 Python。
 func NodeSystem() string    { return nodeSys }
