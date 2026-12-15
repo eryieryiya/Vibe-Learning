@@ -54,6 +54,23 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/rewrite", s.rewrite)
 	mux.HandleFunc("/api/export", s.export)
 	mux.HandleFunc("/api/recall", s.recall)
+	// 数据类：疑点、回收站、手改回滚、排期、笔记、搜索、备份
+	mux.HandleFunc("/api/doubts", s.doubts)
+	mux.HandleFunc("/api/doubt", s.doubtCreate)
+	mux.HandleFunc("/api/doubt/update", s.doubtUpdate)
+	mux.HandleFunc("/api/delete", s.deleteTopic)
+	mux.HandleFunc("/api/restore", s.restore)
+	mux.HandleFunc("/api/purge", s.purge)
+	mux.HandleFunc("/api/trash", s.trashList)
+	mux.HandleFunc("/api/edit", s.edit)
+	mux.HandleFunc("/api/rollback", s.rollback)
+	mux.HandleFunc("/api/edits/", s.editsGet)
+	mux.HandleFunc("/api/schedule", s.schedule)
+	mux.HandleFunc("/api/mynote", s.mynote)
+	mux.HandleFunc("/api/search", s.search)
+	mux.HandleFunc("/api/term/", s.termLookup)
+	mux.HandleFunc("/api/notes/list", s.notesList)
+	mux.HandleFunc("/api/backup", s.backup)
 	mux.Handle("/", s.staticHandler())
 	return mux
 }
