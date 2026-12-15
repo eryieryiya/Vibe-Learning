@@ -42,6 +42,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/stats", s.stats)
 	mux.HandleFunc("/api/settings", s.settings)
 	mux.HandleFunc("/api/due", s.due)
+	mux.HandleFunc("/api/review", s.review)
 	return mux
 }
 
