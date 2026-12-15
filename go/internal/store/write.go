@@ -1,10 +1,21 @@
 package store
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"time"
 )
+
+func timeNow() time.Time { return time.Now() }
+
+func randHex4() string {
+	b := make([]byte, 2)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
 
 // SaveTopic 原子写回一份话题：先写 .tmp，再 rename。
 // 语义与 Python 的 atomic_write_json 一致，格式差异（缩进）不影响读取。

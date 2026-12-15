@@ -1,0 +1,111 @@
+// Package generate 是生成链路的 Go 版：拼提示词 → 调模型 → 解析 → 校验 → 重试一次。
+package generate
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+
+	"vibepi/internal/llm"
+	"vibepi/internal/spec"
+)
+
+//go:embed prompts.json
+var promptsJSON []byte
+
+var systemPrompt string
+
+func init() {
+	var d struct {
+		System string `json:"system"`
+	}
+	if json.Unmarshal(promptsJSON, &d) == nil {
+		systemPrompt = d.System
+	}
+}
+
+// PageHint 对应 Python 的 page_hint()：设置里钉死页数时追加一句硬约束。
+func PageHint(pages any) string {
+	if pages == nil {
+		return ""
+	}
+	var n int
+	switch v := pages.(type) {
+	case float64:
+		n = int(v)
+	case int:
+		n = v
+	case string:
+		if v == "" || v == "auto" {
+			return ""
+		}
+		if _, err := fmt.Sscanf(v, "%d", &n); err != nil {
+			return ""
+		}
+	default:
+		return ""
+	}
+	if n < 2 || n > 6 {
+		return ""
+	}
+	return fmt.Sprintf("\n\n【本次硬性要求】正好输出 %d 页，steps 数组长度必须是 %d。"+
+		"其余内容（节点、连线、要点、自测）照常，不要因为页数变化而删减讲解深度。", n, n)
+}
+
+// System 返回带页数约束的完整系统提示词。
+func System(pages any) string { return systemPrompt + PageHint(pages) }
+
+// Result 是一次生成的结果。
+type Result struct {
+	Spec     map[string]any
+	Warnings []string
+	Attempts int
+}
+
+// Run：生成 → 解析 → 校验；硬失败时把错误告诉模型重试一次（与 ask_model 一致）。
+func Run(client *llm.Client, question string, pages any) (*Result, error) {
+	raw, err := client.Complete(System(pages), question)
+	if err != nil {
+		return nil, err
+	}
+	if sp, err := parseAndValidate(raw); err == nil {
+		return &Result{Spec: sp.spec, Warnings: sp.warn, Attempts: 1}, nil
+	} else {
+		note := fmt.Sprintf("你上一次的输出无法被程序使用（%s）。请重新只输出一个合法 JSON 对象，"+
+			"放在 ```json 代码块里，不要任何解释文字。节点 3-8 个，每页 focus 非空。", trim(err.Error(), 160))
+		raw2, err2 := client.Complete(System(pages), question+"\n\n"+note)
+		if err2 != nil {
+			return nil, err2
+		}
+		sp, err3 := parseAndValidate(raw2)
+		if err3 != nil {
+			return nil, err3
+		}
+		return &Result{Spec: sp.spec, Warnings: sp.warn, Attempts: 2}, nil
+	}
+}
+
+type parsed struct {
+	spec map[string]any
+	warn []string
+}
+
+func parseAndValidate(raw string) (*parsed, error) {
+	obj, err := spec.ExtractJSON(raw)
+	if err != nil {
+		return nil, err
+	}
+	sp, warn, err := spec.Validate(obj)
+	if err != nil {
+		return nil, err
+	}
+	return &parsed{spec: sp, warn: warn}, nil
+}
+
+func trim(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
+}

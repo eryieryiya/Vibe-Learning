@@ -15,6 +15,7 @@ type Server struct {
 	Store     *store.Store
 	Version   string
 	Model     string
+	LLMBase   string
 	StartedAt time.Time
 }
 
@@ -43,6 +44,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/settings", s.settings)
 	mux.HandleFunc("/api/due", s.due)
 	mux.HandleFunc("/api/review", s.review)
+	mux.HandleFunc("/api/ask", s.ask)
 	return mux
 }
 

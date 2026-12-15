@@ -184,7 +184,7 @@ vibepi/
 | Go 第二刀：体系读接口 | **已完成** | courses / course/{id}（含 mastery、next 建议），差异 0 |
 | Go 第三刀：设置与统计 | **已完成** | settings / stats / due；默认值用 Python 导出的快照做 go:embed，合并规则一致 |
 | Go 第四刀：写接口 + FSRS | **已完成（自评分支）** | 原子写、FSRS-4.5 平移、/api/review；`tools/review_parity.py` 差异 0 |
-| Go 第五刀：生成链路 | 待做 | llm 客户端、JSON 容错、并发闸门 |
+| Go 第五刀：生成链路 | **已完成（基础版）** | llm 流式客户端、extract_json/validate 平移、/api/ask 落盘话题与概念卡；实测 50s/4 页 |
 | 切换 | 未开始 | 双栈并行中：Python 8770、Go 8771 |
 
 跑对比：`python tools/parity.py`，退出码 0 表示两侧契约一致。

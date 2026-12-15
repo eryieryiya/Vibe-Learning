@@ -1,0 +1,120 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"vibepi/internal/generate"
+	"vibepi/internal/llm"
+	"vibepi/internal/store"
+)
+
+// ask 是生成入口：POST /api/ask {question} → 生成 → 落盘话题与概念卡 → 返回 {id, conceptId, spec}。
+// 语义与 Python 的 /api/ask（非流式 JSON 分支）一致；Go 侧暂不支持追问（follow）。
+func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]any{"error": "POST only"})
+		return
+	}
+	var body map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, 400, map[string]any{"error": "bad json"})
+		return
+	}
+	q := strings.TrimSpace(str(body["question"]))
+	if q == "" {
+		q = strings.TrimSpace(str(body["q"]))
+	}
+	if q == "" {
+		writeJSON(w, 400, map[string]any{"error": "empty question"})
+		return
+	}
+
+	key, _ := llm.APIKey(s.Store.Root)
+	base := s.LLMBase
+	if base == "" {
+		base = llm.DefaultBase
+	}
+	model := s.Model
+	if model == "" {
+		model = "opencode-go/deepseek-v4.1-flash"
+	}
+	client := llm.NewClient(base, key, model, 240*time.Second)
+
+	st := s.Store.Settings()
+	pages := any(nil)
+	if g, ok := st["generate"].(map[string]any); ok {
+		pages = g["pages"]
+	}
+
+	res, err := generate.Run(client, q, pages)
+	if err != nil {
+		writeJSON(w, 200, map[string]any{"error": "upstream_unavailable",
+			"message": "模型没给出可用结果：" + err.Error()})
+		return
+	}
+	spec := res.Spec
+
+	now := float64(time.Now().Unix())
+	id := store.NewTopicID()
+	tags, _ := spec["tags"].([]any)
+	if tags == nil {
+		tags = []any{}
+	}
+	nodes, _ := spec["nodes"].([]any)
+	steps, _ := spec["steps"].([]any)
+	addedNodes := make([]any, 0, len(nodes))
+	for _, n := range nodes {
+		if m, ok := n.(map[string]any); ok {
+			addedNodes = append(addedNodes, m["id"])
+		}
+	}
+	addedSteps := make([]any, len(steps))
+	for i := range steps {
+		addedSteps[i] = i
+	}
+
+	rec := map[string]any{
+		"v": 2, "id": id, "question": q, "createdAt": now, "updatedAt": now,
+		"tags": tags, "spec": spec,
+		"turns": []any{map[string]any{
+			"id": "t1", "q": q, "at": now, "kind": "initial",
+			"addedNodes": addedNodes, "addedSteps": addedSteps,
+		}},
+		"edits": []any{}, "reviews": []any{},
+		"intervalDays": 0, "nextReviewAt": now + 86400, "myNote": "",
+	}
+	if err := s.Store.SaveTopic(id, rec); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+
+	cid := "c" + strings.ReplaceAll(id, "-", "")
+	title := str(spec["title"])
+	summary := str(spec["summary"])
+	card := map[string]any{
+		"id": cid, "name": clipRunes(title, 40), "aliases": []any{clipRunes(q, 60)},
+		"oneLine": clipRunes(summary, 80), "topicId": id,
+		"systems": []any{}, "links": []any{}, "sources": []any{},
+		"status":    store.ConceptStatus(rec),
+		"origin":    map[string]any{"question": q, "at": now},
+		"createdAt": now,
+	}
+	if err := s.Store.SaveConcept(cid, card); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, 200, map[string]any{"id": id, "conceptId": cid, "spec": spec,
+		"warnings": res.Warnings, "attempts": res.Attempts})
+}
+
+func clipRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
+}

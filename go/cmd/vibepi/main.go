@@ -35,6 +35,7 @@ func main() {
 
 	st := store.New(root)
 	srv := api.New(st, "0.3-go", model)
+	srv.LLMBase = env("VIBE_PI_BASE_URL", "https://opencode.ai/zen/go/v1")
 
 	log.Printf("[go] http://%s  data=%s  topics=%d", addr, root, st.CountTopics())
 	if err := http.ListenAndServe(addr, srv.Routes()); err != nil {
