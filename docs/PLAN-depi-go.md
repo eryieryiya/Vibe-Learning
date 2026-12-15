@@ -185,6 +185,7 @@ vibepi/
 | Go 第三刀：设置与统计 | **已完成** | settings / stats / due；默认值用 Python 导出的快照做 go:embed，合并规则一致 |
 | Go 第四刀：写接口 + FSRS | **已完成（自评分支）** | 原子写、FSRS-4.5 平移、/api/review；`tools/review_parity.py` 差异 0 |
 | Go 第五刀：生成链路 | **已完成（基础版）** | llm 流式客户端、extract_json/validate 平移、/api/ask 落盘话题与概念卡；实测 50s/4 页 |
-| 切换 | 未开始 | 双栈并行中：Python 8770、Go 8771 |
+| Go 第六刀：整站可跑 | **已完成** | 静态文件服务、设置写入、连线/建议/删除、节点注释、改写、回忆、导出 |
+| 切换 | 未开始 | 双栈并行中：Python 8770、Go 8771（浏览器实测首页与概念页正常） |
 
 跑对比：`python tools/parity.py`，退出码 0 表示两侧契约一致。

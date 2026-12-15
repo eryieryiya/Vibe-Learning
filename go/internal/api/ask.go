@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -117,4 +118,18 @@ func clipRunes(s string, n int) string {
 		return s
 	}
 	return string(r[:n])
+}
+
+// parseJSONObject：从模型输出里抠出第一个 JSON 对象。
+func parseJSONObject(raw string) (map[string]any, error) {
+	i := strings.Index(raw, "{")
+	j := strings.LastIndex(raw, "}")
+	if i < 0 || j <= i {
+		return nil, fmt.Errorf("no json")
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(raw[i:j+1]), &m); err != nil {
+		return nil, err
+	}
+	return m, nil
 }

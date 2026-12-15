@@ -53,3 +53,16 @@ func (s *Store) Defaults() map[string]any {
 	}
 	return def
 }
+
+// SaveSettings 写回 data/settings.json（缩进 1，与 Python 版一致）。
+func (s *Store) SaveSettings(st map[string]any) error {
+	b, err := json.MarshalIndent(st, "", " ")
+	if err != nil {
+		return err
+	}
+	tmp := s.SettingsPath() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.SettingsPath())
+}

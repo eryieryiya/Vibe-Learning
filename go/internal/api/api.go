@@ -16,6 +16,7 @@ type Server struct {
 	Version   string
 	Model     string
 	LLMBase   string
+	WebDir    string
 	StartedAt time.Time
 }
 
@@ -41,10 +42,19 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/courses", s.listCourses)
 	mux.HandleFunc("/api/course/", s.getCourse)
 	mux.HandleFunc("/api/stats", s.stats)
-	mux.HandleFunc("/api/settings", s.settings)
 	mux.HandleFunc("/api/due", s.due)
 	mux.HandleFunc("/api/review", s.review)
 	mux.HandleFunc("/api/ask", s.ask)
+	mux.HandleFunc("/api/settings", s.settings)   // GET + POST 同路由
+	mux.HandleFunc("/api/concept/link", s.conceptLink)
+	mux.HandleFunc("/api/concept/unlink", s.conceptUnlink)
+	mux.HandleFunc("/api/concept/suggest", s.conceptSuggest)
+	mux.HandleFunc("/api/concept/delete", s.conceptDelete)
+	mux.HandleFunc("/api/node", s.nodeNote)
+	mux.HandleFunc("/api/rewrite", s.rewrite)
+	mux.HandleFunc("/api/export", s.export)
+	mux.HandleFunc("/api/recall", s.recall)
+	mux.Handle("/", s.staticHandler())
 	return mux
 }
 
@@ -149,8 +159,8 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSON(w, 405, map[string]any{"error": "read-only in this build"})
+	if r.Method == http.MethodPost || r.Method == http.MethodPut {
+		s.settingsSave(w, r)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"settings": s.Store.Settings(), "defaults": s.Store.Defaults()})

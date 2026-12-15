@@ -13,16 +13,22 @@ import (
 //go:embed prompts.json
 var promptsJSON []byte
 
-var systemPrompt string
+var systemPrompt, nodeSys, rewriteSys string
 
 func init() {
 	var d struct {
-		System string `json:"system"`
+		System     string `json:"system"`
+		NodeSys    string `json:"node_sys"`
+		RewriteSys string `json:"rewrite_sys"`
 	}
 	if json.Unmarshal(promptsJSON, &d) == nil {
-		systemPrompt = d.System
+		systemPrompt, nodeSys, rewriteSys = d.System, d.NodeSys, d.RewriteSys
 	}
 }
+
+// NodeSystem / RewriteSystem 给节点注释与改写用，原文同 Python。
+func NodeSystem() string    { return nodeSys }
+func RewriteSystem() string { return rewriteSys }
 
 // PageHint 对应 Python 的 page_hint()：设置里钉死页数时追加一句硬约束。
 func PageHint(pages any) string {
