@@ -333,7 +333,7 @@ data/
 
 ## 9. 维护守则
 
-1. 改完必跑 `python selfcheck.py`，要求 `219 passed, 0 failed`。
+1. 改完必跑 `python selfcheck.py`（要求 `225 passed, 0 failed`）；动后端再加 `python tools/parity.py`、`tools/parity_misc.py`、`tools/parity_round2.py`（均须 0 差异）。
 2. 前端改动后让浏览器 `Ctrl+F5`，普通刷新会命中模块缓存。
 3. 不引入打包器、不引入框架、不改回环绑定、不动端口 8770。
 4. 删数据可以，但先确认用户是否要备份；备份文件本身也要问过再删。
@@ -360,3 +360,39 @@ data/
 - 给 `topic.js` 插入函数时把 `export` 前缀吃掉，`setFocus` 丢失导出，`app.js` 直接不执行。**改完必须 `import()` 逐个模块试一遍**，只跑 `node --check` 不够。
 - 老的 SM-2 用例在换算法后全红。做法是给这些用例显式锁 `algorithm=sm2`，而不是改期望值，避免把回归测试改成「跟着实现走」。
 - `/api/rewrite` 第一次调用碰上模型超时（TimeoutExpired），已把超时放宽到 180s 起。
+
+---
+
+## 11. 2026-12-15 后端迁到 Go 并切换
+
+8770 现在由 `bin/vibepi-go.exe` 监听。`daemon.py` 默认拉起 Go（`VIBE_PI_ENGINE=python` 回退 `server.py`），`start.bat` 同步改过；守护、每日复检、到期提醒仍由 `daemon.py` 负责。
+
+| 刀 | 内容 | 对拍 |
+|---|---|---|
+| 1–2 | store 与读接口（topics / concepts / courses / stats / settings / due） | `tools/parity.py` 0 |
+| 3 | settings / stats / due；默认值用 Python 导出的快照 `go:embed` | 同上 |
+| 4 | 复习排期：FSRS-4.5 平移、原子写、`/api/review` 自评分支 | `tools/review_parity.py` 0 |
+| 5 | 生成链路：流式 llm 客户端、`extract_json`/`validate` 平移、`/api/ask` | 实测 50 秒 4 页 |
+| 6 | 静态文件服务、设置写入、连线/建议/删除、节点注释、改写、回忆、导出 | 浏览器实测 |
+| 7 | 疑点、回收站、手改回滚、排期、搜索、术语、备份 | `tools/parity_misc.py` 0 |
+| 8 | 按 `docs/SPEC-go-remaining.md` 收尾：自动评分、追问、备份恢复、体系生成、clarify/expand/restyle/doubt-auto/quality/report/sweep/tags/backfill-tags、笔记三件套、meta、plan | `tools/parity_round2.py` 0 |
+| 切换 | daemon 默认引擎改 Go；Go 默认端口 8770；补 `GET /api/sweep` 给守护进程用 | `tools/functest_go.py` 51/51 |
+
+提示词不重写：`SYSTEM`、`NODE_SYS`、`REWRITE_SYS`、`GRADE_SYSTEM`、`FOLLOWUP_SYSTEM`、`COURSE_SYSTEM`、`CLARIFY_SYS`、`DOUBT_RESOLVER`、`CRITIC_SYSTEM`、`REVISE_SYSTEM`、`STYLE_FIX_SYSTEM` 全部从 Python 导出成 `go/internal/generate/prompts.json` 再 `go:embed`，两边同源。
+
+### 踩过的坑
+
+- Go 的 `regexp` 是 RE2，**不支持环视**。`得(?=…)` 让进程启动即 panic；改成逐个「得」看后一个字分流。
+- `http.Client.Timeout` 会掐整条流式响应（4 分钟报「模型返回空内容」）。改用 `Transport.ResponseHeaderTimeout`，响应开始后靠逐块读取保活。
+- `settings.json` 里的数值是字符串（`"120"`、`"0.9"`），Go 侧读值必须走 `floatOf/intOf`。
+- 备份 zip 只收 `topics/courses/notes` 的顶层文件；递归进子目录会多出 60 多个文件。
+- 笔记与索引在 Windows 上由 Python 文本模式写出 CRLF；Go 若写 LF，`/api/notes/index` 正文比对不一致。
+- `/api/edits/{id}` 只认 GET；`/api/backup` 的 GET 是清单、POST 才创建。
+- `auto` 字段在 review 记录里是字典，覆盖判定要按真值判断，不能按 bool 断言。
+
+### 回归
+
+- `python selfcheck.py` → 225 passed
+- `python tools/parity.py` / `parity_misc.py` / `parity_round2.py` → 均 0 差异
+- `python tools/functest_go.py` → 51 通过 / 0 失败（读接口、生成、追问、节点、自测、疑点、体系、备份、设置夹取、回收站）
+- 浏览器 1440×900：首页 9 卡、概念页、节点卡、体系页，`window.__errs` 为空

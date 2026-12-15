@@ -2,15 +2,17 @@
 
 问一句，AI 边讲边画一张图。
 
-本机运行，用你自己的 `pi`（opencode-go 通道）当脑，不依赖 Claude Code、不联网渲染、不上传任何数据。
+本机运行，模型走 OpenAI 兼容接口（opencode-go 通道），不依赖 Claude Code、不联网渲染、不上传任何数据。
+后端是 Go（`bin/vibepi-go.exe`，源码在 `go/`）；`daemon.py` 仍负责守护、每日复检与到期提醒。
 
 ## 跑起来
 
-依赖两件，缺一件就是「自检全绿但点生成没反应」：
+依赖三件：
 
 | 依赖 | 这台机器实测 | 用途 |
 |---|---|---|
-| Python 3.9+ | 3.11.15（纯标准库，无需 pip install） | 跑 `server.py` / `daemon.py` |
+| Go 后端 | 仓库自带 `bin/vibepi-go.exe` | 全部接口与静态页面（8770） |
+| Python 3.9+ | 3.11.15（纯标准库，无需 pip install） | 守护进程 `daemon.py`；回退引擎 `server.py` |
 | 一个 API key | `VIBE_PI_API_KEY`，或写在 `data/config.json` | 模型出口 |
 
 模型调用走 OpenAI 兼容接口（默认 `https://opencode.ai/zen/go/v1`），不再需要安装 pi / Node。
@@ -21,16 +23,18 @@
 { "backend": "http", "base_url": "https://opencode.ai/zen/go/v1", "api_key": "***" }
 ```
 
-想回到旧路子：设 `PI_BACKEND=pi`（需要 pi 已安装）。
+Go 后端只走 http 通道；旧的 `PI_BACKEND=pi` 只在回退到 `server.py` 时可用。
 
-双击 `start.bat`，或：
+双击 `start.bat`（直接跑 Go 后端），或双击 `启动 Vibe-Pi.vbs`（由 `daemon.py` 守护 `bin/vibepi-go.exe`）。命令行：
 
 ```bash
-python server.py          # 默认 http://127.0.0.1:8770
+bin/vibepi-go.exe          # Go 后端，默认 http://127.0.0.1:8770
+python daemon.py           # 带守护：崩了自动重启、每日复检、到期提醒
+python server.py           # 回退：Python 引擎（需 VIBE_PI_ENGINE=python 交给 daemon）
 ```
 
 浏览器打开后，左边写问题，点「画给我看」。**实测 64.5 秒**（deepseek-v4.1-flash，4 页正文 + 3 道题，未触发文风改写）；
-命中文风自检那一轮（命中 ≥4 处）会再串一次整篇重写，实测 111 秒。慢的主因是生成和重写各是一次完整的 pi 调用。
+命中文风自检那一轮（命中 ≥4 处）会再串一次整篇重写，实测 111 秒。慢的主因是生成和重写各是一次完整的模型调用。
 
 ## 换模型
 
@@ -38,7 +42,7 @@ python server.py          # 默认 http://127.0.0.1:8770
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `PI_PROVIDER` | `opencode-go` | pi 的 provider |
+| `PI_PROVIDER` | `opencode-go` | provider（回退引擎用） |
 | `PI_MODEL` | `opencode-go/deepseek-v4.1-flash` | 换 `glm-5.3` 等更强模型可提升排版质量 |
 | `PI_TIMEOUT` | `120` | 生成超时（秒） |
 | `PI_GRADE_MODEL` | `opencode-go/glm-5.3` | 评分用的模型 |
@@ -47,7 +51,7 @@ python server.py          # 默认 http://127.0.0.1:8770
 | `PI_CRITIC_MODEL` | `opencode-go/glm-5.3` | 质量核查用的模型（建议与生成不同） |
 | `QUALITY_MODE` | `review` | `off` 关掉核查 |
 | `QUALITY_ASYNC` | `1` | 设 `0` 让核查同步跑（阻塞 ask 返回，只用于调试） |
-| `PI_CONCURRENCY` | `2` | 同时最多几个 pi 进程 |
+| `PI_CONCURRENCY` | `2` | 同时最多几个模型调用 |
 | `PI_CLI` | 自动探测 | 显式指定 `cli.js` 路径，探测失败时用 |
 | `PORT` | `8770` | 端口 |
 | `VIBE_PI_HOME` | `<项目>/data` | 数据目录（默认随代码） |
@@ -60,7 +64,7 @@ set PI_MODEL=opencode-go/glm-5.3 && start.bat
 
 ```
 你的问题
-  └─ pi -p --no-tools --mode json --system-prompt <画法规范>
+  └─ POST /v1/chat/completions（stream）  system=画法规范
        └─ 模型只输出结构：nodes(rank/order) / edges / steps
             └─ 本地做分层布局 + 画成 SVG（模型不碰坐标）
                  └─ 每翻一页，只高亮该页 focus 的子集，未讲到的节点不出现

@@ -13,7 +13,8 @@
 | 停止 | 双击 `stop.bat`，或命令行 `python daemon.py --stop` |
 | 开机自启 | 双击 `启用开机自启.bat` 一次，之后登录自动起 |
 
-守护进程会盯着服务，崩了自动重启。日志在 `data/logs/`。
+后端为 `bin/vibepi-go.exe`（Go，默认 8770）；`daemon.py` 负责守护、每日复检与到期提醒。
+想用回旧引擎：设环境变量 `VIBE_PI_ENGINE=python` 再启动。日志在 `data/logs/`。
 
 ---
 

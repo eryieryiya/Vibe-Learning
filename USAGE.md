@@ -395,7 +395,8 @@ js/app.js         96.0 KB  主程序（2062 行，待继续拆）
 | `PI_CONCURRENCY` | `2` | 同时最多几个模型进程 |
 | `PORT` | `8770` | 端口 |
 
-改法：在 `start.bat` 里 `python server.py` 前加一行 `set 变量=值`。
+改法：在 `start.bat` 里 `"bin\vibepi-go.exe"` 前加一行 `set 变量=值`；守护进程会把自己的环境变量传给子进程。
+回退到旧引擎：`set VIBE_PI_ENGINE=python`。
 
 ---
 
