@@ -30,7 +30,7 @@ func main() {
 			root = "data"
 		}
 	}
-	addr := env("GO_ADDR", "127.0.0.1:8771")
+	addr := env("GO_ADDR", env("VIBE_PI_ADDR", "127.0.0.1:8770"))
 	model := env("PI_MODEL", "opencode-go/deepseek-v4.1-flash")
 
 	st := store.New(root)

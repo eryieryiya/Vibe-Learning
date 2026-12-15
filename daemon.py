@@ -5,7 +5,7 @@ Vibe-Pi 守护进程。
 
 职责：
   1. 单实例：端口被占用就只开浏览器，不再起第二个
-  2. 拉起 server.py 子进程；崩了指数退避重启（1/2/5/10/30 秒）
+  2. 拉起后端子进程（默认 bin/vibepi-go.exe，VIBE_PI_ENGINE=python 回退 server.py）；崩了指数退避重启（1/2/5/10/30 秒）
   3. 每 20 秒查一次 /healthz，连续 3 次失败就杀掉重启（卡死不退的场景）
   4. 日志按天切，保留 7 天
   5. 每天 03:00 跑一次内容复检；启动时若距上次超过 24 小时，补跑
@@ -118,11 +118,23 @@ class Supervisor:
 
     def start_child(self):
         logh = child_log_handle()
-        cmd = [sys.executable, os.path.join(HERE, "server.py")]
-        self.proc = subprocess.Popen(cmd, cwd=HERE, stdout=logh, stderr=subprocess.STDOUT,
+        # 引擎选择：默认 Go 可执行文件；VIBE_PI_ENGINE=python 或 Go 二进制缺失时回退到 server.py
+        go_exe = os.path.join(HERE, "bin", "vibepi-go.exe")
+        engine = (os.environ.get("VIBE_PI_ENGINE") or "go").strip().lower()
+        env = dict(os.environ)
+        env.setdefault("VIBE_PI_HOME", DATA)
+        env.setdefault("GO_ADDR", "%s:%d" % (HOST, PORT))
+        env.setdefault("VIBE_PI_WEB", HERE)
+        if engine != "python" and os.path.isfile(go_exe):
+            cmd = [go_exe]
+            label = "vibepi-go"
+        else:
+            cmd = [sys.executable, os.path.join(HERE, "server.py")]
+            label = "server.py"
+        self.proc = subprocess.Popen(cmd, cwd=HERE, env=env, stdout=logh, stderr=subprocess.STDOUT,
                                      creationflags=CREATE_NO_WINDOW)
         self.last_start = time.time()
-        log("已拉起 server.py (pid=%d)" % self.proc.pid)
+        log("已拉起 %s (pid=%d, engine=%s)" % (label, self.proc.pid, engine))
 
     def stop_child(self, why=""):
         if not self.proc:

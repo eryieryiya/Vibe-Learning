@@ -857,6 +857,28 @@ func (s *Server) sweepCandidates(limit int) []string {
 }
 
 func (s *Server) sweep(w http.ResponseWriter, r *http.Request) {
+	// GET：给守护进程看「上次什么时候查的、现在有哪些候选」
+	if r.Method == http.MethodGet {
+		histPath := s.dir("sweep.json")
+		var hist []any
+		last := 0.0
+		if b, err := readFileBytes(histPath); err == nil {
+			if json.Unmarshal(b, &hist) == nil && len(hist) > 0 {
+				if m, ok := hist[len(hist)-1].(map[string]any); ok {
+					last = numOf(m["at"])
+				}
+			}
+		}
+		if hist == nil {
+			hist = []any{}
+		}
+		tail := hist
+		if len(tail) > 5 {
+			tail = tail[len(tail)-5:]
+		}
+		writeJSON(w, 200, map[string]any{"last": last, "candidates": s.sweepCandidates(10), "history": tail})
+		return
+	}
 	b, ok := s.readBody(w, r)
 	if !ok {
 		return

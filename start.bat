@@ -11,10 +11,10 @@ if not errorlevel 1 goto running
 
 echo 正在启动 Vibe-Pi ...
 start "" "%URL%"
-python server.py
+"bin\vibepi-go.exe"
 if errorlevel 1 (
   echo.
-  echo 启动失败：确认已装 Python 与 pi
+  echo 启动失败：确认 bin\vibepi-go.exe 存在且 data\ 下有配置文件
   pause
 )
 exit /b 0
