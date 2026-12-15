@@ -48,7 +48,7 @@ def diff(a, b, path=""):
 
 def main():
     problems = 0
-    for path in ("/api/topics", "/api/concepts", "/api/courses"):
+    for path in ("/api/topics", "/api/concepts", "/api/courses", "/api/stats", "/api/settings", "/api/due"):
         a, b = get(PY, path), get(GO, path)
         d = diff(a, b, path)
         print("%-16s 差异 %d" % (path, len(d)))

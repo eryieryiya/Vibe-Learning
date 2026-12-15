@@ -39,6 +39,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/concept/", s.getConcept)
 	mux.HandleFunc("/api/courses", s.listCourses)
 	mux.HandleFunc("/api/course/", s.getCourse)
+	mux.HandleFunc("/api/stats", s.stats)
+	mux.HandleFunc("/api/settings", s.settings)
+	mux.HandleFunc("/api/due", s.due)
 	return mux
 }
 
@@ -136,4 +139,20 @@ func (s *Server) getCourse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"course": s.Store.CourseView(c)})
+}
+
+func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, s.Store.Stats())
+}
+
+func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, 405, map[string]any{"error": "read-only in this build"})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"settings": s.Store.Settings(), "defaults": s.Store.Defaults()})
+}
+
+func (s *Server) due(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]any{"due": s.Store.DueList()})
 }
