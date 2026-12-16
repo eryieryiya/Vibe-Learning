@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Vibe-Pi：问一句，AI 边讲边画。
-独立应用：python server.py  (或双击 start.bat)，数据存在 ~/.vibe-pi/
+Vibe-Learning：问一句，AI 边讲边画。
+独立应用：python server.py  (或双击 start.bat)，数据存在 ~/.vibe-learning/
 
 设计要点
 - 模型只输出「结构化图 + 分页讲稿」的 JSON，SVG 由本地确定性渲染 —— 不让模型写 SVG。
@@ -19,8 +19,9 @@ if _sys.stderr is None:  # pythonw 无控制台，所有日志写入会炸
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-# 数据默认放在项目内的 data/（与代码同盘），可用 VIBE_PI_HOME 覆盖
-ROOT = os.environ.get("VIBE_PI_HOME") or os.path.join(BASE_DIR, "data")
+# 数据默认放在项目内的 data/（与代码同盘），可用 VIBE_LEARNING_HOME 覆盖
+ROOT = (os.environ.get("VIBE_LEARNING_HOME") or os.environ.get("VIBE_PI_HOME")
+        or os.path.join(BASE_DIR, "data"))
 TOPICS = os.path.join(ROOT, "topics")
 os.makedirs(TOPICS, exist_ok=True)
 
@@ -44,7 +45,8 @@ _BOOT = _boot_config()
 
 CFG = {
     "backend": os.environ.get("PI_BACKEND", _BOOT.get("backend", "http")),
-    "base_url": os.environ.get("VIBE_PI_BASE_URL", _BOOT.get("base_url", llm.DEFAULT_BASE)),
+    "base_url": (os.environ.get("VIBE_LEARNING_BASE_URL") or os.environ.get("VIBE_PI_BASE_URL")
+                 or _BOOT.get("base_url", llm.DEFAULT_BASE)),
     "provider": os.environ.get("PI_PROVIDER", _BOOT.get("provider", "opencode-go")),
     "model": os.environ.get("PI_MODEL", "opencode-go/deepseek-v4.1-flash"),
     "timeout": int(os.environ.get("PI_TIMEOUT", "240")),
@@ -1318,7 +1320,7 @@ def export_all(fmt="md"):
                 if front and back:
                     lines.append("%s\t%s\t%s" % (front, back, tag))
         return "\n".join(lines) + "\n"
-    out = ["# Vibe-Pi 导出 · %s" % time.strftime("%Y-%m-%d"), ""]
+    out = ["# Vibe-Learning 导出 · %s" % time.strftime("%Y-%m-%d"), ""]
     for rec in items:
         try:
             out.append(to_markdown(rec))
@@ -2474,7 +2476,7 @@ def note_markdown(rec):
                 (e.get("reason") or "")[:40]))
         L += [""]
 
-    L += ["---", "由 Vibe-Pi 生成 · %s" % rec.get("id", "")]
+    L += ["---", "由 Vibe-Learning 生成 · %s" % rec.get("id", "")]
     return "\n".join(L)
 
 
@@ -2498,7 +2500,7 @@ def rebuild_notes_index(force=False):
         rec = load_topic(t["id"]) or {}
         tags = rec.get("tags") or (rec.get("spec") or {}).get("tags") or ["未分类"]
         groups.setdefault(tags[0] if tags else "未分类", []).append(rec)
-    L = ["# Vibe-Pi 笔记索引", "", "共 %d 篇。" % sum(len(v) for v in groups.values()), ""]
+    L = ["# Vibe-Learning 笔记索引", "", "共 %d 篇。" % sum(len(v) for v in groups.values()), ""]
     for tag in sorted(groups):
         L += ["## " + tag, ""]
         for rec in sorted(groups[tag], key=lambda r: -(r.get("createdAt") or 0)):
@@ -3099,7 +3101,7 @@ def to_markdown(rec):
             L += ["%d. %s" % (i, q["q"]), "   - 参考答案：%s" % q["a"]]
     if rec.get("myNote"):
         L += ["", "## 我的理解", "", rec["myNote"]]
-    L += ["", "---", "由 Vibe-Pi 生成 · " + str(rec.get("id") or "")]
+    L += ["", "---", "由 Vibe-Learning 生成 · " + str(rec.get("id") or "")]
     return "\n".join(L)
 
 
@@ -3712,7 +3714,7 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 return self._out(404, {"error": "USAGE.md missing"})
             page = ("<!doctype html><meta charset=utf-8><meta name=viewport "
-                    "content=\"width=device-width,initial-scale=1\"><title>Vibe-Pi 用法</title>"
+                    "content=\"width=device-width,initial-scale=1\"><title>Vibe-Learning 用法</title>"
                     "<style>" + USAGE_CSS + "</style>" + md_to_html(md))
             return self._out(200, page.encode("utf-8"), "text/html; charset=utf-8")
         if path == "/api/search":
@@ -3760,7 +3762,7 @@ class H(BaseHTTPRequestHandler):
             body = export_all("anki" if fmt == "anki" else "md")
             ext = "txt" if fmt == "anki" else "md"
             return self._out(200, body.encode("utf-8"), "text/plain; charset=utf-8",
-                             {"Content-Disposition": 'attachment; filename="vibe-pi-export.%s"' % ext})
+                             {"Content-Disposition": 'attachment; filename="vibe-learning-export.%s"' % ext})
         if path == "/api/stats":
             return self._out(200, stats())
         if path == "/api/concepts":
@@ -4060,7 +4062,7 @@ def main():
         if key:
             print("[llm] http 后端，密钥来自 %s" % src)
         else:
-            print("[warn] 没有 API key：设 VIBE_PI_API_KEY，或写 data/config.json", file=sys.stderr)
+            print("[warn] 没有 API key：设 VIBE_LEARNING_API_KEY，或写 data/config.json", file=sys.stderr)
     srv = ThreadingHTTPServer((CFG["host"], CFG["port"]), H)
     print("[ok] http://%s:%d  backend=%s model=%s  data=%s"
           % (CFG["host"], CFG["port"], CFG["backend"], CFG["model"], ROOT))

@@ -81,7 +81,7 @@ def main():
     st, rep = call("/api/report", timeout=120)
     check("/api/report", st == 200 and rep.get("ok") and len(rep.get("markdown") or "") > 100)
     st, idx = call("/api/notes/index", raw=True)
-    check("/api/notes/index", st == 200 and "Vibe-Pi 笔记索引" in idx)
+    check("/api/notes/index", st == 200 and "Vibe-Learning 笔记索引" in idx)
     tid0 = (topics.get("topics") or [{}])[0].get("id", "")
     st, tmd = call("/api/note/" + tid0, raw=True)
     check("/api/note/{id}", st == 200 and tmd.startswith("#"))

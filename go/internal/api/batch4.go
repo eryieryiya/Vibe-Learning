@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"vibepi/internal/generate"
-	"vibepi/internal/store"
+	"vibe-learning/internal/generate"
+	"vibe-learning/internal/store"
 )
 
 // 课程生成锁：键 courseId:nodeId，超过 5 分钟失效。

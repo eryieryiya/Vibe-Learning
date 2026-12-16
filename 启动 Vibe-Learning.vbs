@@ -1,4 +1,4 @@
-' 启动 Vibe-Pi（无窗口）。双击即可，或放进 shell:startup。
+' 启动 Vibe-Learning（无窗口）。双击即可，或放进 shell:startup。
 Option Explicit
 Dim W, fso, here, py, cmd
 Set W = CreateObject("WScript.Shell")

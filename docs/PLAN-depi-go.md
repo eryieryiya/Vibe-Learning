@@ -74,7 +74,7 @@ def complete(prompt, system, model, timeout, backend="http"):
 
 ### B. 密钥与配置归位（0.5 天）
 
-优先级：`VIBE_PI_API_KEY` 环境变量 → `data/config.json` → `~/.pi/agent/auth.json`（兼容读取，只读）。
+优先级：`VIBE_LEARNING_API_KEY` 环境变量 → `data/config.json` → `~/.pi/agent/auth.json`（兼容读取，只读）。
 启动时打印「当前用 http 后端，key 来源：config」，不打印 key。
 
 **验收**：删掉 pi 安装目录后，服务仍能生成。
@@ -95,7 +95,7 @@ def complete(prompt, system, model, timeout, backend="http"):
 
 ```
 vibepi/
-├── cmd/vibepi/main.go          启动、路由注册、信号处理
+├── cmd/vibe-learning/main.go          启动、路由注册、信号处理
 ├── internal/store/             JSON 读写、原子写、目录布局（与 data/ 完全一致）
 ├── internal/spec/              schema、validate() 的修复逻辑、extract_json
 ├── internal/llm/               OpenAI 兼容客户端、超时、重试、限流
@@ -137,7 +137,7 @@ vibepi/
 
 - 双栈并行至少一周：8770 Python 主用，8771 Go 只读对跑。
 - 写接口开放前先做一次数据备份（现成的 `/api/backup`）。
-- 正式切换只改 `启动 Vibe-Pi.vbs` 里的端口与可执行文件。
+- 正式切换只改 `启动 Vibe-Learning.vbs` 里的端口与可执行文件。
 - 回滚：把 vbs 改回去，Python 侧代码保持可用直到 Go 稳定两周。
 
 ---
@@ -188,6 +188,6 @@ vibepi/
 | Go 第六刀：整站可跑 | **已完成** | 静态文件服务、设置写入、连线/建议/删除、节点注释、改写、回忆、导出 |
 | Go 第七刀：数据类接口 | **已完成** | 疑点、回收站、手改回滚、排期、我的笔记、搜索、术语、笔记清单、备份清单/创建；`tools/parity_misc.py` 9 项差异 0 |
 | Go 第八刀：按 `docs/SPEC-go-remaining.md` 收尾 | **已完成** | 自动评分（含覆盖判定）、追问、备份恢复、体系生成/学习/绑定/解绑、clarify/expand/restyle/doubt-auto/quality/report/sweep/tags/backfill-tags、笔记索引/导出/单篇、meta、plan；`tools/parity_round2.py` 全项差异 0 |
-| 切换 | **已完成** | `daemon.py` 默认拉起 `bin/vibepi-go.exe`（`VIBE_PI_ENGINE=python` 可回退）；8770 已由 Go 监听；`start.bat` 同步切换；`tools/functest_go.py` 51 项全通过，守护进程重启验证通过 |
+| 切换 | **已完成** | `daemon.py` 默认拉起 `bin/vibe-learning.exe`（`VIBE_LEARNING_ENGINE=python` 可回退）；8770 已由 Go 监听；`start.bat` 同步切换；`tools/functest_go.py` 51 项全通过，守护进程重启验证通过 |
 
 跑对比：`python tools/parity.py`，退出码 0 表示两侧契约一致。

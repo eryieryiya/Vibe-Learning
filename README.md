@@ -1,9 +1,9 @@
-# Vibe-Pi
+# Vibe-Learning
 
 问一句，AI 边讲边画一张图。
 
 本机运行，模型走 OpenAI 兼容接口（opencode-go 通道），不依赖 Claude Code、不联网渲染、不上传任何数据。
-后端是 Go（`bin/vibepi-go.exe`，源码在 `go/`）；`daemon.py` 仍负责守护、每日复检与到期提醒。
+后端是 Go（`bin/vibe-learning.exe`，源码在 `go/`）；`daemon.py` 仍负责守护、每日复检与到期提醒。
 
 ## 跑起来
 
@@ -11,12 +11,12 @@
 
 | 依赖 | 这台机器实测 | 用途 |
 |---|---|---|
-| Go 后端 | 仓库自带 `bin/vibepi-go.exe` | 全部接口与静态页面（8770） |
+| Go 后端 | 仓库自带 `bin/vibe-learning.exe` | 全部接口与静态页面（8770） |
 | Python 3.9+ | 3.11.15（纯标准库，无需 pip install） | 守护进程 `daemon.py`；回退引擎 `server.py` |
-| 一个 API key | `VIBE_PI_API_KEY`，或写在 `data/config.json` | 模型出口 |
+| 一个 API key | `VIBE_LEARNING_API_KEY`，或写在 `data/config.json` | 模型出口 |
 
 模型调用走 OpenAI 兼容接口（默认 `https://opencode.ai/zen/go/v1`），不再需要安装 pi / Node。
-优先级：环境变量 `VIBE_PI_API_KEY` → `data/config.json` 的 `api_key` → 旧的 `~/.pi/agent/auth.json`（只读兼容）。
+优先级：环境变量 `VIBE_LEARNING_API_KEY` → `data/config.json` 的 `api_key` → 旧的 `~/.pi/agent/auth.json`（只读兼容）。
 
 ```json
 // data/config.json
@@ -25,12 +25,12 @@
 
 Go 后端只走 http 通道；旧的 `PI_BACKEND=pi` 只在回退到 `server.py` 时可用。
 
-双击 `start.bat`（直接跑 Go 后端），或双击 `启动 Vibe-Pi.vbs`（由 `daemon.py` 守护 `bin/vibepi-go.exe`）。命令行：
+双击 `start.bat`（直接跑 Go 后端），或双击 `启动 Vibe-Learning.vbs`（由 `daemon.py` 守护 `bin/vibe-learning.exe`）。命令行：
 
 ```bash
-bin/vibepi-go.exe          # Go 后端，默认 http://127.0.0.1:8770
+bin/vibe-learning.exe          # Go 后端，默认 http://127.0.0.1:8770
 python daemon.py           # 带守护：崩了自动重启、每日复检、到期提醒
-python server.py           # 回退：Python 引擎（需 VIBE_PI_ENGINE=python 交给 daemon）
+python server.py           # 回退：Python 引擎（需 VIBE_LEARNING_ENGINE=python 交给 daemon）
 ```
 
 浏览器打开后，左边写问题，点「画给我看」。**实测 64.5 秒**（deepseek-v4.1-flash，4 页正文 + 3 道题，未触发文风改写）；
@@ -54,7 +54,9 @@ python server.py           # 回退：Python 引擎（需 VIBE_PI_ENGINE=python 
 | `PI_CONCURRENCY` | `2` | 同时最多几个模型调用 |
 | `PI_CLI` | 自动探测 | 显式指定 `cli.js` 路径，探测失败时用 |
 | `PORT` | `8770` | 端口 |
-| `VIBE_PI_HOME` | `<项目>/data` | 数据目录（默认随代码） |
+| `VIBE_LEARNING_HOME` | `<项目>/data` | 数据目录（默认随代码） |
+
+旧变量名 `VIBE_PI_*` 仍被兼容读取（新名优先），不必改脚本。
 
 ```bash
 set PI_MODEL=opencode-go/glm-5.3 && start.bat
@@ -210,7 +212,7 @@ vendor 目录自带 marked / KaTeX / DOMPurify（约 656 KB，不走 CDN）。
 ```
 daemon.py           守护进程：单实例、崩溃退避重启（1/2/5/10/30 秒）、每 20 秒探活 /healthz（连续 3 次失败才判定卡死）、日志按天轮转（留 7 天）
 /healthz            版本 / 运行时长 / 话题数 / 模型 / 数据目录 / 上次复检时间
-启动 Vibe-Pi.vbs    用 pythonw 无黑窗启动（可放进 shell:startup 开机自启）
+启动 Vibe-Learning.vbs    用 pythonw 无黑窗启动（可放进 shell:startup 开机自启）
 每日复检            每天 03:00 挑 10 篇查（最近改过的优先），重启后若超 24 小时会补跑
 ```
 

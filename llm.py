@@ -5,7 +5,7 @@
 - pi：老路子，起 node 子进程调 pi CLI，留作兜底。
 
 密钥优先级：
-1. 环境变量 VIBE_PI_API_KEY / OPENCODE_GO_API_KEY
+1. 环境变量 VIBE_LEARNING_API_KEY / OPENCODE_GO_API_KEY
 2. <data>/config.json 里的 api_key
 3. ~/.pi/agent/auth.json 的 opencode-go.key（只读兼容，方便从旧配置过渡）
 """
@@ -28,7 +28,7 @@ class LLMError(RuntimeError):
 
 def api_key(root=None):
     """返回 (key, 来源说明)。取不到就 (None, None)。"""
-    for env in ("VIBE_PI_API_KEY", "OPENCODE_GO_API_KEY"):
+    for env in ("VIBE_LEARNING_API_KEY", "VIBE_PI_API_KEY", "OPENCODE_GO_API_KEY"):
         v = os.environ.get(env)
         if v and v.strip():
             return v.strip(), "env:" + env
@@ -65,7 +65,7 @@ def _model_id(model):
 def _via_http(prompt, system, model, timeout, base_url, root):
     key, _src = api_key(root)
     if not key:
-        raise LLMError("没有可用的 API key：设置 VIBE_PI_API_KEY，或写 data/config.json")
+        raise LLMError("没有可用的 API key：设置 VIBE_LEARNING_API_KEY，或写 data/config.json")
     url = (base_url or DEFAULT_BASE).rstrip("/") + "/chat/completions"
     # 流式：长回答时连接一直有数据，不会因为「一段静默」被判读超时
     body = json.dumps({
@@ -79,7 +79,7 @@ def _via_http(prompt, system, model, timeout, base_url, root):
         "Authorization": "Bearer " + key,
         "x-opencode-session": str(uuid.uuid4()),
         "Accept": "text/event-stream",
-        "User-Agent": "vibe-pi/0.3",
+        "User-Agent": "vibe-learning/0.3",
     })
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:

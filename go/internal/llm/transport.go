@@ -37,7 +37,7 @@ func newRequest(url string, body interface{ Read([]byte) (int, error) }, key str
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("x-opencode-session", uuid4())
 	req.Header.Set("Accept", "text/event-stream")
-	req.Header.Set("User-Agent", "vibe-pi/0.3")
+	req.Header.Set("User-Agent", "vibe-learning/0.3")
 	return req, nil
 }
 

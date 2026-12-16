@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"vibepi/internal/store"
+	"vibe-learning/internal/store"
 )
 
 // ---------- M1 笔记索引 ----------
@@ -38,7 +38,7 @@ func (s *Server) rebuildNotesIndex() {
 	for _, v := range groups {
 		total += len(v)
 	}
-	L := []string{"# Vibe-Pi 笔记索引", "", fmt.Sprintf("共 %d 篇。", total), ""}
+	L := []string{"# Vibe-Learning 笔记索引", "", fmt.Sprintf("共 %d 篇。", total), ""}
 	tags := make([]string, 0, len(groups))
 	for t := range groups {
 		tags = append(tags, t)

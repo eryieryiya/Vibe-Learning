@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"vibepi/internal/store"
+	"vibe-learning/internal/store"
 )
 
 type Server struct {

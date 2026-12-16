@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"vibepi/internal/store"
+	"vibe-learning/internal/store"
 )
 
 func (s *Server) dir(name string) string { return filepath.Join(s.Store.Root, name) }

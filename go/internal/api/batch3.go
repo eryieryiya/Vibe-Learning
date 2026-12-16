@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"vibepi/internal/generate"
+	"vibe-learning/internal/generate"
 )
 
 // ---------- 意图与精简版 ----------

@@ -104,11 +104,11 @@ def main():
     tmp_go = os.path.join(os.environ.get("TEMP", "/tmp"), "vp_p2_go")
     copy_data(tmp_py)
     copy_data(tmp_go)
-    env_py = dict(os.environ, VIBE_PI_HOME=tmp_py, PORT=str(PY_PORT))
+    env_py = dict(os.environ, VIBE_LEARNING_HOME=tmp_py, PORT=str(PY_PORT))
     py = subprocess.Popen([sys.executable, "server.py"], cwd=ROOT, env=env_py,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    env_go = dict(os.environ, VIBE_PI_HOME=tmp_go, GO_ADDR="127.0.0.1:%d" % GO_PORT, VIBE_PI_WEB=ROOT)
-    go = subprocess.Popen([os.path.join(ROOT, "bin", "vibepi-go.exe")], cwd=ROOT, env=env_go,
+    env_go = dict(os.environ, VIBE_LEARNING_HOME=tmp_go, GO_ADDR="127.0.0.1:%d" % GO_PORT, VIBE_LEARNING_WEB=ROOT)
+    go = subprocess.Popen([os.path.join(ROOT, "bin", "vibe-learning.exe")], cwd=ROOT, env=env_go,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     total = 0
     try:

@@ -1,4 +1,4 @@
-# Vibe-Pi 开发日志
+# Vibe-Learning 开发日志
 
 最后更新：2026-12-07 19:20（UTC+8）
 维护者：Hermes
@@ -10,10 +10,10 @@
 
 | 项 | 位置 |
 |---|---|
-| 代码目录 | 本仓库根目录（`vibe-pi/`） |
-| 数据目录 | `data/`（与代码同盘，随项目；`VIBE_PI_HOME` 可覆盖） |
+| 代码目录 | 本仓库根目录（`vibe-learning/`） |
+| 数据目录 | `data/`（与代码同盘，随项目；`VIBE_LEARNING_HOME` 可覆盖） |
 | 服务地址 | `http://127.0.0.1:8770`（只监听回环，不外露） |
-| 启动入口 | `启动 Vibe-Pi.vbs` → `daemon.py` → 常驻 `server.py` |
+| 启动入口 | `启动 Vibe-Learning.vbs` → `daemon.py` → 常驻 `server.py` |
 | 开机自启 | `启用开机自启.bat` 建 Startup 快捷方式，**实际指向 `start.bat`**（console 里跑 `python server.py`，没有 daemon）。与设计不符，见 §8 待办 7 |
 | 版本管理 | git 本地仓库（3 个 commit，无远端）。改前仍按老规矩留 `.bak` |
 | 构建 | **无构建**。原生 ES Modules + 纯 Python 标准库 |
@@ -325,7 +325,7 @@ data/
 | 4 | 移动端未适配 | 手机上布局挤压 | 明确不做，或做「仅阅读」模式 |
 | 5 | 群桥接跨租户 @ 不渲染 | 群里只能纯文本点名 | 权限问题，非本项目能解 |
 | 6 | 模型不可用时只能自评 | 评分标准漂移 | 已记录 `override`，可用于后续校准 |
-| 7 | 开机自启快捷方式指向 `start.bat` 而不是 `启动 Vibe-Pi.vbs` | 开机起来的那个实例没有守护进程：到期提醒、每日复检、周报、崩溃重启全都不跑 | 改 `启用开机自启.bat` 里的 `TARGET` 一行即可（需用户决定是否改行为） |
+| 7 | 开机自启快捷方式指向 `start.bat` 而不是 `启动 Vibe-Learning.vbs` | 开机起来的那个实例没有守护进程：到期提醒、每日复检、周报、崩溃重启全都不跑 | 改 `启用开机自启.bat` 里的 `TARGET` 一行即可（需用户决定是否改行为） |
 | 8 | `stop.bat` 只杀 8770 上的 server，不杀 daemon | 停不干净：20 秒后 daemon 又把 server 拉起来 | 文档已改成 `python daemon.py --stop`；`stop.bat` 要不要一并改，等用户定 |
 | 9 | 文风重写的收益不稳定 | 实测 8 处命中重写后仍是 8 处（另一次 4→0）；每次白烧 5–9 秒 | 考虑挪出关键路径（异步像 critic 那样）或只留手动「润色」；未动，等定 |
 
@@ -365,7 +365,7 @@ data/
 
 ## 11. 2026-12-15 后端迁到 Go 并切换
 
-8770 现在由 `bin/vibepi-go.exe` 监听。`daemon.py` 默认拉起 Go（`VIBE_PI_ENGINE=python` 回退 `server.py`），`start.bat` 同步改过；守护、每日复检、到期提醒仍由 `daemon.py` 负责。
+8770 现在由 `bin/vibe-learning.exe` 监听。`daemon.py` 默认拉起 Go（`VIBE_LEARNING_ENGINE=python` 回退 `server.py`），`start.bat` 同步改过；守护、每日复检、到期提醒仍由 `daemon.py` 负责。
 
 | 刀 | 内容 | 对拍 |
 |---|---|---|
@@ -396,3 +396,25 @@ data/
 - `python tools/parity.py` / `parity_misc.py` / `parity_round2.py` → 均 0 差异
 - `python tools/functest_go.py` → 51 通过 / 0 失败（读接口、生成、追问、节点、自测、疑点、体系、备份、设置夹取、回收站）
 - 浏览器 1440×900：首页 9 卡、概念页、节点卡、体系页，`window.__errs` 为空
+
+---
+
+## 12. 2026-12-16 更名 Vibe-Learning（去掉 Pi）
+
+仓库已改名 `eryieryiya/Vibe-Learning`（GitHub 网页改名，本地 remote 同步为新地址，`ls-remote` 与本地 `main` 一致）。项目内名称一并替换：
+
+| 位置 | 旧 | 新 |
+|---|---|---|
+| 界面标题与品牌（`index.html`） | Vibe-Pi | Vibe-Learning |
+| 后端二进制 | `bin/vibepi-go.exe` | `bin/vibe-learning.exe` |
+| Go 模块与命令目录 | `module vibepi` / `go/cmd/vibepi` | `module vibe-learning` / `go/cmd/vibe-learning` |
+| 环境变量 | `VIBE_PI_*` | `VIBE_LEARNING_*`（旧名保留回退） |
+| 启动脚本 | `启动 Vibe-Pi.vbs` | `启动 Vibe-Learning.vbs` |
+| 导出与笔记页脚 | 由 Vibe-Pi 生成 | 由 Vibe-Learning 生成 |
+| 启动项快捷方式名 | `Vibe-Pi.lnk` | `Vibe-Learning.lnk` |
+
+兼容处理：Go 的 `env()` 对 `VIBE_LEARNING_X` 找不到时回退 `VIBE_PI_X`；`server.py` / `daemon.py` / `llm.py` / `organize.py` / `report.py` 同法。已验证只设 `VIBE_PI_HOME` 也能启动并读对数据目录。
+
+验证：`selfcheck.py` 225 passed；`parity_misc.py` / `parity_round2.py` / `review_parity.py` 均 0 差异；8770 由 `vibe-learning.exe` 监听，页面标题 `Vibe-Learning · 边讲边画`，首页 9 卡、`errs` 为空。
+
+注意：已导出的旧笔记正文与旧 INDEX.md 页脚仍是 "Vibe-Pi"，重新导出全部笔记即可刷新。

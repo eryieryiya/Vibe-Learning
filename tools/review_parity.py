@@ -67,7 +67,7 @@ def main():
         print("没有带自测题的话题，跳过")
         return 0
 
-    env = dict(os.environ, VIBE_PI_HOME=py_dir)
+    env = dict(os.environ, VIBE_LEARNING_HOME=py_dir)
     p = subprocess.run([sys.executable, "-c", PY_SCRIPT, tid], cwd=ROOT, env=env,
                        capture_output=True, text=True, encoding="utf-8", timeout=120)
     if p.returncode != 0:
@@ -75,8 +75,8 @@ def main():
         return 1
     py_out = json.loads(p.stdout.strip().splitlines()[-1])
 
-    go_env = dict(os.environ, VIBE_PI_HOME=go_dir, GO_ADDR="127.0.0.1:8782")
-    proc = subprocess.Popen([os.path.join(ROOT, "bin", "vibepi-go.exe")], env=go_env,
+    go_env = dict(os.environ, VIBE_LEARNING_HOME=go_dir, GO_ADDR="127.0.0.1:8782")
+    proc = subprocess.Popen([os.path.join(ROOT, "bin", "vibe-learning.exe")], env=go_env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(20):

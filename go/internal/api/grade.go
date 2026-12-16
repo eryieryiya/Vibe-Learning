@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"vibepi/internal/generate"
+	"vibe-learning/internal/generate"
 )
 
 // gradeAnswer 对应 Python 的 grade_answer / _norm_grade / detail_context。

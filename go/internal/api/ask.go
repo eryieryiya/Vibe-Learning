@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"vibepi/internal/generate"
-	"vibepi/internal/llm"
-	"vibepi/internal/store"
+	"vibe-learning/internal/generate"
+	"vibe-learning/internal/llm"
+	"vibe-learning/internal/store"
 )
 
 // ask 是生成入口：POST /api/ask {question} → 生成 → 落盘话题与概念卡 → 返回 {id, conceptId, spec}。

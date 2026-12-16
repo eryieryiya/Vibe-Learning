@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"vibepi/internal/llm"
-	"vibepi/internal/spec"
+	"vibe-learning/internal/llm"
+	"vibe-learning/internal/spec"
 )
 
 //go:embed prompts.json

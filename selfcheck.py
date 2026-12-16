@@ -8,7 +8,7 @@ import os
 import json, os, sys, tempfile, time
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
-os.environ["VIBE_PI_HOME"] = tempfile.mkdtemp(prefix="vibepi-selfcheck-")  # 自检不污染真实数据目录
+os.environ["VIBE_LEARNING_HOME"] = tempfile.mkdtemp(prefix="vibe-learning-selfcheck-")  # 自检不污染真实数据目录
 
 import server as S
 
@@ -904,7 +904,7 @@ def t_auto_features():
 
     md = S.export_all("md")
     anki = S.export_all("anki")
-    check("导出 md 有标题", "# Vibe-Pi 导出" in md and "甲概念" in md, md[:60])
+    check("导出 md 有标题", "# Vibe-Learning 导出" in md and "甲概念" in md, md[:60])
     check("导出 anki 有表头", anki.startswith("#separator:tab"), anki[:40])
     check("anki 含问答", "谁导致谁" in anki and "甲导致乙" in anki, anki[:120])
 
@@ -945,16 +945,16 @@ def t_llm_layer():
           S.llm._model_id("opencode-go/deepseek-v4.1-flash"))
     check("没有斜杠时原样保留", S.llm._model_id("glm-5.3") == "glm-5.3")
 
-    old = _o.environ.get("VIBE_PI_API_KEY")
+    old = _o.environ.get("VIBE_LEARNING_API_KEY")
     try:
-        _o.environ["VIBE_PI_API_KEY"] = "test-key-123"
+        _o.environ["VIBE_LEARNING_API_KEY"] = "test-key-123"
         k, src = S.llm.api_key(S.ROOT)
-        check("环境变量优先", k == "test-key-123" and src == "env:VIBE_PI_API_KEY", (k, src))
+        check("环境变量优先", k == "test-key-123" and src == "env:VIBE_LEARNING_API_KEY", (k, src))
     finally:
         if old is None:
-            _o.environ.pop("VIBE_PI_API_KEY", None)
+            _o.environ.pop("VIBE_LEARNING_API_KEY", None)
         else:
-            _o.environ["VIBE_PI_API_KEY"] = old
+            _o.environ["VIBE_LEARNING_API_KEY"] = old
 
     try:
         S.llm.complete("hi", system="", model="x", timeout=5, backend="http",

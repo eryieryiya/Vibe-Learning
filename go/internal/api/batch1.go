@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"vibepi/internal/generate"
-	"vibepi/internal/store"
+	"vibe-learning/internal/generate"
+	"vibe-learning/internal/store"
 )
 
 // ---------- M4 改标题与标签 ----------

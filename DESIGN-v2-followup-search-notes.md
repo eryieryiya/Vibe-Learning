@@ -1,4 +1,4 @@
-# Vibe-Pi v2 需求评估与全量改进方案
+# Vibe-Learning v2 需求评估与全量改进方案
 
 > 目标：从「一次性讲解器」变成「能追问、能检索、能沉淀的学习工作台」。
 > 状态：待确认（未实现）。现有代码 2592 行，15 条记录。
@@ -374,7 +374,7 @@ detail 原文
 | 笔记权威 | **磁盘 Markdown 权威**，应用内只是视图 | `data/notes/*.md` 为准；手改段落标 `editedBy: user` |
 | 检索深度 | **全文 + 概念跳转** | 自建 bigram 倒排；`/api/term/<术语>` 做跨篇跳转；不做跨话题概念图 |
 | 前端库 | **允许**，全部本地 | vendor marked / KaTeX / DOMPurify，约 400 KB，不走 CDN |
-| 自启 | **登录快捷方式 + pythonw** | `启动 Vibe-Pi.vbs` 放 Startup，daemon 无黑窗常驻 |
+| 自启 | **登录快捷方式 + pythonw** | `启动 Vibe-Learning.vbs` 放 Startup，daemon 无黑窗常驻 |
 
 由此新增两块工作量：
 

@@ -1336,7 +1336,7 @@ export async function showBackups(){
   }).join("") : '<div class="q" style="padding:14px 4px">还没有备份。</div>';
 
   openModal("备份 · " + list.length + " 份",
-    rows + `<div class="q" style="margin-top:12px;font-size:12px">备份保存在 ~/.vibe-pi/backups/，包含话题、体系、笔记与设置。恢复会覆盖同名文件，不会删除备份里没有的内容。</div>`,
+    rows + `<div class="q" style="margin-top:12px;font-size:12px">备份保存在 ~/.vibe-learning/backups/，包含话题、体系、笔记与设置。恢复会覆盖同名文件，不会删除备份里没有的内容。</div>`,
     '<button class="btn primary" id="doBackup">立即备份</button>');
 
   $("#doBackup").onclick = async () => {

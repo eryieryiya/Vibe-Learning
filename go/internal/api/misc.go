@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"vibepi/internal/generate"
-	"vibepi/internal/llm"
-	"vibepi/internal/store"
+	"vibe-learning/internal/generate"
+	"vibe-learning/internal/llm"
+	"vibe-learning/internal/store"
 )
 
 func (s *Server) client() *llm.Client {
@@ -503,14 +503,14 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 		}
 		body := strings.Join(lines, "\n") + "\n"
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="vibe-pi-export.txt"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="vibe-learning-export.txt"`)
 		_, _ = w.Write([]byte(body))
 		return
 	}
 	// md：标题 + 摘要 + 分页正文 + 要点 + 自测
 	items, _ := s.Store.ListTopics()
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Vibe-Pi 导出 · %s\n\n", time.Now().Format("2006-01-02"))
+	fmt.Fprintf(&b, "# Vibe-Learning 导出 · %s\n\n", time.Now().Format("2006-01-02"))
 	for _, t := range items {
 		rec, err := s.Store.ReadTopic(t.ID)
 		if err != nil {
@@ -552,7 +552,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 		b.WriteString("\n---\n\n")
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="vibe-pi-export.md"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="vibe-learning-export.md"`)
 	_, _ = w.Write([]byte(b.String()))
 }
 

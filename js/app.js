@@ -26,7 +26,7 @@ $("#svg").onclick = ()=>{ const m = svgMarkup(); if(!m) return;
   saveHref(URL.createObjectURL(new Blob([m], {type:"image/svg+xml;charset=utf-8"})), fileName("svg")); };
 $("#longpng").onclick = exportLongPng;
 $("#png").onclick = async()=>{ const d = await svgToPng(2); if(d) saveHref(d, fileName("png")); };
-window.__vibepiExport = {svgMarkup, svgToPng, fileName};
+window.__vibeLearningExport = {svgMarkup, svgToPng, fileName};
 addEventListener("keydown", e=>{
   const tag = (e.target.tagName || "").toUpperCase();
   const typing = tag === "TEXTAREA" || tag === "INPUT";

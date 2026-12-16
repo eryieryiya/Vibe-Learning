@@ -113,7 +113,7 @@ func toMarkdown(rec map[string]any) string {
 	if mn := str(rec["myNote"]); mn != "" {
 		L = append(L, "", "## 我的理解", "", mn)
 	}
-	L = append(L, "", "---", "由 Vibe-Pi 生成 · "+str(rec["id"]))
+	L = append(L, "", "---", "由 Vibe-Learning 生成 · "+str(rec["id"]))
 	return strings.Join(L, "\n")
 }
 
@@ -317,6 +317,6 @@ func noteMarkdown(rec map[string]any) string {
 		}
 		L = append(L, "")
 	}
-	L = append(L, "---", "由 Vibe-Pi 生成 · "+str(rec["id"]))
+	L = append(L, "---", "由 Vibe-Learning 生成 · "+str(rec["id"]))
 	return strings.Join(L, "\n")
 }

@@ -68,12 +68,12 @@ export async function exportLongPng(){
   }
   const a = document.createElement("a");
   a.href = c.toDataURL("image/png");
-  a.download = ((S.cur.spec.title || "vibe-pi").replace(/[\\/:*?"<>|]/g, "_").slice(0, 40)) + "-全篇.png";
+  a.download = ((S.cur.spec.title || "vibe-learning").replace(/[\\/:*?"<>|]/g, "_").slice(0, 40)) + "-全篇.png";
   document.body.appendChild(a); a.click(); a.remove();
 }
 
 export function fileName(ext){
-  const base = ((S.cur && (S.cur.spec.title || S.cur.question)) || "vibe-pi")
+  const base = ((S.cur && (S.cur.spec.title || S.cur.question)) || "vibe-learning")
     .replace(/[\/:*?"<>|]/g, "_").slice(0, 40);
   return base + "-" + (S.allMode ? "all" : "p" + (S.step + 1)) + "." + ext;
 }

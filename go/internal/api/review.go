@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"vibepi/internal/fsrs"
-	"vibepi/internal/store"
+	"vibe-learning/internal/fsrs"
+	"vibe-learning/internal/store"
 )
 
 // review 对应 Python 的 handle_review：只做自评分支（没有自动评分模型）。

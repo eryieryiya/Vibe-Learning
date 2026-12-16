@@ -267,7 +267,7 @@
 
 ### M1 `GET /api/notes/index`
 
-- 调用 `rebuild_notes_index(force=true)`（10 秒节流可保留），写 `data/notes/INDEX.md`：`# Vibe-Pi 笔记索引`、`共 N 篇。`，按首个 tag 分组（无 tag 归"未分类"），组内按 `createdAt` 降序，每行 `- [标题](slug) · N 页`。
+- 调用 `rebuild_notes_index(force=true)`（10 秒节流可保留），写 `data/notes/INDEX.md`：`# Vibe-Learning 笔记索引`、`共 N 篇。`，按首个 tag 分组（无 tag 归"未分类"），组内按 `createdAt` 降序，每行 `- [标题](slug) · N 页`。
 - 返回该 markdown 正文，`Content-Type: text/markdown; charset=utf-8`；文件不存在回 404 `{"error":"no notes yet"}`。
 
 ### M2 `POST /api/notes/export`

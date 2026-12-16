@@ -36,7 +36,7 @@ func uuid4() string {
 
 // APIKey 的查找顺序与 llm.py 一致：环境变量 → data/config.json → ~/.pi/agent/auth.json。
 func APIKey(root string) (string, string) {
-	for _, env := range []string{"VIBE_PI_API_KEY", "OPENCODE_GO_API_KEY"} {
+	for _, env := range []string{"VIBE_LEARNING_API_KEY", "OPENCODE_GO_API_KEY"} {
 		if v := strings.TrimSpace(os.Getenv(env)); v != "" {
 			return v, "env:" + env
 		}
@@ -79,7 +79,7 @@ func ModelID(model string) string {
 // Complete：一次补全，返回全文。流式读取，避免长回答被判读超时。
 func (c *Client) Complete(system, prompt string) (string, error) {
 	if c.APIKey == "" {
-		return "", errors.New("没有可用的 API key：设置 VIBE_PI_API_KEY，或写 data/config.json")
+		return "", errors.New("没有可用的 API key：设置 VIBE_LEARNING_API_KEY，或写 data/config.json")
 	}
 	body, _ := json.Marshal(map[string]any{
 		"model":  ModelID(c.Model),

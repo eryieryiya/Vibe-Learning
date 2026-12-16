@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Vibe-Pi 守护进程。
+Vibe-Learning 守护进程。
 
 职责：
   1. 单实例：端口被占用就只开浏览器，不再起第二个
-  2. 拉起后端子进程（默认 bin/vibepi-go.exe，VIBE_PI_ENGINE=python 回退 server.py）；崩了指数退避重启（1/2/5/10/30 秒）
+  2. 拉起后端子进程（默认 bin/vibe-learning.exe，VIBE_LEARNING_ENGINE=python 回退 server.py）；崩了指数退避重启（1/2/5/10/30 秒）
   3. 每 20 秒查一次 /healthz，连续 3 次失败就杀掉重启（卡死不退的场景）
   4. 日志按天切，保留 7 天
   5. 每天 03:00 跑一次内容复检；启动时若距上次超过 24 小时，补跑
@@ -28,7 +28,8 @@ if _sys.stderr is None:  # pythonw 无控制台，所有日志写入会炸
     _sys.stderr = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'stderr.log'), 'a', encoding='utf-8')
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.environ.get("VIBE_PI_HOME") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+DATA = (os.environ.get("VIBE_LEARNING_HOME") or os.environ.get("VIBE_PI_HOME")
+        or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
 LOG_DIR = os.path.join(DATA, "logs")
 PID_FILE = os.path.join(DATA, "daemon.pid")
 PORT = int(os.environ.get("PORT", "8770"))
@@ -118,16 +119,16 @@ class Supervisor:
 
     def start_child(self):
         logh = child_log_handle()
-        # 引擎选择：默认 Go 可执行文件；VIBE_PI_ENGINE=python 或 Go 二进制缺失时回退到 server.py
-        go_exe = os.path.join(HERE, "bin", "vibepi-go.exe")
-        engine = (os.environ.get("VIBE_PI_ENGINE") or "go").strip().lower()
+        # 引擎选择：默认 Go 可执行文件；VIBE_LEARNING_ENGINE=python 或 Go 二进制缺失时回退到 server.py
+        go_exe = os.path.join(HERE, "bin", "vibe-learning.exe")
+        engine = (os.environ.get("VIBE_LEARNING_ENGINE") or os.environ.get("VIBE_PI_ENGINE") or "go").strip().lower()
         env = dict(os.environ)
-        env.setdefault("VIBE_PI_HOME", DATA)
+        env.setdefault("VIBE_LEARNING_HOME", DATA)
         env.setdefault("GO_ADDR", "%s:%d" % (HOST, PORT))
-        env.setdefault("VIBE_PI_WEB", HERE)
+        env.setdefault("VIBE_LEARNING_WEB", HERE)
         if engine != "python" and os.path.isfile(go_exe):
             cmd = [go_exe]
-            label = "vibepi-go"
+            label = "vibe-learning"
         else:
             cmd = [sys.executable, os.path.join(HERE, "server.py")]
             label = "server.py"
@@ -260,7 +261,7 @@ class Supervisor:
         titles = "、".join([(x.get("title") or x.get("question") or "")[:14] for x in due[:3]])
         try:
             import report as _rep
-            _rep.notify("Vibe-Pi · 今天该复习", "%d 篇到期：%s" % (len(due), titles))
+            _rep.notify("Vibe-Learning · 今天该复习", "%d 篇到期：%s" % (len(due), titles))
             log("已提醒复习 %d 篇" % len(due))
         except Exception as e:
             log("提醒失败：%s" % type(e).__name__)
@@ -282,7 +283,7 @@ class Supervisor:
                     head = line.lstrip("- ")
                     break
             import report as _rep
-            _rep.notify("Vibe-Pi · 本周周报", head or "周报已生成，在 reports/ 里")
+            _rep.notify("Vibe-Learning · 本周周报", head or "周报已生成，在 reports/ 里")
             log("周报已生成")
         except Exception as e:
             log("周报失败：%s" % type(e).__name__)
@@ -304,7 +305,7 @@ class Supervisor:
                     % (r.get("checked"), r.get("resolved"), r.get("accepted"), r.get("fixed")))
                 try:
                     import report as _rep
-                    _rep.notify("Vibe-Pi · 疑点已核查",
+                    _rep.notify("Vibe-Learning · 疑点已核查",
                                 "查了 %d 条，定下 %d，存疑 %d" % (r.get("checked"), r.get("resolved"), r.get("accepted")))
                 except Exception:
                     pass
@@ -314,7 +315,7 @@ class Supervisor:
         self.doubt_day = today
 
     def run(self):
-        log("Vibe-Pi daemon 启动，目标 %s" % BASE)
+        log("Vibe-Learning daemon 启动，目标 %s" % BASE)
         rotate_logs()
         if port_open():
             log("端口 %d 已被占用，只打开浏览器" % PORT)
