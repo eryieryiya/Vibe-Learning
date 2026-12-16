@@ -94,7 +94,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/sweep", s.sweep)
 	mux.HandleFunc("/api/backfill-tags", s.backfillTags)
 	mux.Handle("/", s.staticHandler())
-	return mux
+	return s.gate(mux)
 }
 
 func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,6 @@
 # Vibe-Learning 开发日志
 
-最后更新：2026-12-07 19:20（UTC+8）
+最后更新：2026-12-16（UTC+8）
 维护者：Hermes
 版本：0.2
 
@@ -436,3 +436,25 @@ data/
 保留：`_notify.ps1`（`report.py` 的通知脚本）、`migrate_v2.py`（旧数据升 v2 的一次性脚本）、`bin/`、`data/`、`vendor/`。
 
 `archive/README.md` 说明了两类归档的内容；`DEVLOG` 与 `archive/plan/` 内相互引用的路径已同步。
+
+---
+
+## 14. 2026-12-16 Go 侧补齐请求闸门
+
+切换到 Go 后端时，`server.py` 里的三道安全措施没有一起搬过去，README 的「安全」一节描述的仍是 Python 版行为。本次补齐，规则与 Python 版逐条一致：
+
+| 措施 | 规则 | 实现 |
+|---|---|---|
+| Content-Type | 非 GET / HEAD / OPTIONS 的请求只接受 `application/json`，其余 415 | `go/internal/api/security.go` 的 `ctIsJSON` |
+| Origin | 只放行 `127.0.0.1` / `localhost` / `::1`，无 Origin 放行，其余 403 | 同文件 `originOK` |
+| 响应头 | 所有响应带 `X-Frame-Options: DENY`、`nosniff`、`no-referrer`；HTML 另带 CSP（`frame-ancestors 'none'`） | `gate` 中间件与 `static.go` |
+
+闸门挂在 `Routes()` 最外层，覆盖全部路由，不靠每个 handler 自己判断。
+
+实测（新二进制临时跑在 8771，8770 上的实例不动）：
+
+- `text/plain` 或无 Content-Type 的 `POST /api/ask` → 415；`Origin: http://evil.example` 与 `Origin: null` → 403
+- `Origin: http://127.0.0.1:8771`、`http://localhost:8771`、无 Origin → 放行，进入 handler
+- 浏览器打开首页并点开一篇话题，控制台无 CSP 违规，脚本与样式加载正常
+
+`tools/functest_go.py` 新增第 0 组打这三个口子（空问题，不触发模型）。注意：8770 上正在跑的实例还是旧二进制，重新 `go build` 并重启守护进程后闸门才生效。

@@ -1,4 +1,4 @@
-"""8770（Go）全量功能测试：读接口 → 写接口 → 模型类 → 清理。
+"""8770（Go）全量功能测试：闸门 → 读接口 → 写接口 → 模型类 → 清理。
 
 用法：python tools/functest_go.py
 注意：会新建一条话题与一门课程用于测试，结束时清除。
@@ -35,6 +35,23 @@ def call(path, body=None, method=None, raw=False, timeout=300):
         return 0, {"__err": str(e)[:160]}
 
 
+def probe(path, ctype=None, origin=None, body=b'{"question":""}', method="POST"):
+    """带原始请求头打接口，返回（状态码，响应头，文本）。"""
+    headers = {}
+    if ctype:
+        headers["Content-Type"] = ctype
+    if origin:
+        headers["Origin"] = origin
+    req = urllib.request.Request(BASE + path, data=body, method=method, headers=headers)
+    try:
+        r = OPENER.open(req, timeout=20)
+        return r.status, dict(r.headers), r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers), e.read().decode("utf-8", "replace")
+    except Exception as e:
+        return 0, {}, str(e)[:160]
+
+
 def check(name, cond, detail=""):
     global OK, BAD
     if cond:
@@ -47,6 +64,19 @@ def check(name, cond, detail=""):
 
 def main():
     t0 = time.time()
+    print("== 0. 请求闸门（空问题，不触发模型）")
+    st, _, txt = probe("/api/ask", ctype="text/plain")
+    check("闸门 415", st == 415 and "unsupported_media_type" in txt, txt[:70])
+    st, _, txt = probe("/api/ask", ctype="application/json", origin="http://evil.example")
+    check("闸门 403", st == 403 and "forbidden_origin" in txt, txt[:70])
+    st, _, txt = probe("/api/ask", ctype="application/json", origin="http://127.0.0.1:8770")
+    check("本机 Origin 放行", st == 400 and "empty question" in txt, txt[:70])
+    st, hd, _ = probe("/", method="GET", body=None)
+    check("页面安全头", st == 200 and hd.get("X-Frame-Options") == "DENY"
+          and "frame-ancestors 'none'" in (hd.get("Content-Security-Policy") or ""),
+          "XFO=%s nosniff=%s ref=%s" % (hd.get("X-Frame-Options"),
+                                        hd.get("X-Content-Type-Options"), hd.get("Referrer-Policy")))
+
     print("== 1. 读接口")
     st, h = call("/healthz")
     check("healthz", st == 200 and h.get("ok") and h.get("backend") == "go", str(h)[:80])

@@ -364,13 +364,13 @@ js/app.js         96.0 KB  主程序（2062 行，待继续拆）
 
 ## 安全
 
-只监听 `127.0.0.1`，但仍有两道闸门，因为**本机端口对所有网页可见**：
+只监听 `127.0.0.1`，但仍有两道闸门，因为**本机端口对所有网页可见**。Go 后端与 Python 回退引擎规则一致，分别实现在 `go/internal/api/security.go` 与 `server.py`：
 
-- `POST /api/ask` 必须是 `Content-Type: application/json`，否则 415。这条挡的是 `text/plain` 跨站 POST——它不触发 CORS 预检，任何网页都能发，能定向烧掉你的额度。
+- 写请求（POST / PUT）必须是 `Content-Type: application/json`，否则 415。这条挡的是 `text/plain` 跨站 POST，它不触发 CORS 预检，任何网页都能发，能定向烧掉你的额度。
 - `Origin` 只放行 `127.0.0.1` / `localhost` / `::1`，其余 403（命令行工具不带 Origin，照常放行）。
 - 页面带 `CSP frame-ancestors 'none'` + `X-Frame-Options: DENY`，防点击劫持；`nosniff`、`no-referrer`。
 
-自检会真的起一个服务去打这三个口子（`selfcheck.py` 第 6 组）。
+两个引擎都有测试真的去打这三个口子：`tools/functest_go.py` 第 0 组（Go，需先启动 8770），`selfcheck.py` 第 6 组（Python，自己起临时服务）。
 
 ## 导出
 

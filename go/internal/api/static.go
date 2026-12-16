@@ -34,6 +34,7 @@ func (s *Server) staticHandler() http.Handler {
 		switch strings.ToLower(filepath.Ext(full)) {
 		case ".html":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Content-Security-Policy", pageCSP)
 		case ".js":
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		case ".css":
