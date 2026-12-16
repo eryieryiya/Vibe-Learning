@@ -59,7 +59,7 @@
 | `organize.py` | 141 | 概念卡生成、同术语异说检测 |
 | `report.py` | 107 | 周报与 Windows 气泡通知 |
 | `migrate_v2.py` | 71 | 旧数据升 v2（补 turns/edits/reviews 字段） |
-| `DESIGN-*.md` | 5 份 | 设计文档：闭环、评分质检、课程层、v2 检索笔记 |
+| `archive/design/DESIGN-*.md` | 7 份 | 设计文档：闭环、评分质检、课程层、v2 检索笔记 |
 
 前端加载方式是 `<script type="module" src="/js/app.js">`，`js/package.json` 只声明 `{"type":"module"}` 供 `node --check` 体检。**不要引入打包器**——双击启动、断网可用是这个项目的前提。
 
@@ -352,7 +352,7 @@ data/
 | de41d37 | `autoloop-3` | 自测前先自由回忆（engram），`/api/recall` 落库，同日只问一次 |
 | 400342a | `autoloop-4` | 「换个说法」：`/api/rewrite` 只改当前页，旧稿进 edits |
 
-竞品依据写在 `COMPETITORS.md` 第六节。
+竞品依据写在 `archive/design/COMPETITORS.md` 第六节。
 
 ### 踩过的坑
 
@@ -375,7 +375,7 @@ data/
 | 5 | 生成链路：流式 llm 客户端、`extract_json`/`validate` 平移、`/api/ask` | 实测 50 秒 4 页 |
 | 6 | 静态文件服务、设置写入、连线/建议/删除、节点注释、改写、回忆、导出 | 浏览器实测 |
 | 7 | 疑点、回收站、手改回滚、排期、搜索、术语、备份 | `tools/parity_misc.py` 0 |
-| 8 | 按 `docs/SPEC-go-remaining.md` 收尾：自动评分、追问、备份恢复、体系生成、clarify/expand/restyle/doubt-auto/quality/report/sweep/tags/backfill-tags、笔记三件套、meta、plan | `tools/parity_round2.py` 0 |
+| 8 | 按 `archive/plan/SPEC-go-remaining.md` 收尾：自动评分、追问、备份恢复、体系生成、clarify/expand/restyle/doubt-auto/quality/report/sweep/tags/backfill-tags、笔记三件套、meta、plan | `tools/parity_round2.py` 0 |
 | 切换 | daemon 默认引擎改 Go；Go 默认端口 8770；补 `GET /api/sweep` 给守护进程用 | `tools/functest_go.py` 51/51 |
 
 提示词不重写：`SYSTEM`、`NODE_SYS`、`REWRITE_SYS`、`GRADE_SYSTEM`、`FOLLOWUP_SYSTEM`、`COURSE_SYSTEM`、`CLARIFY_SYS`、`DOUBT_RESOLVER`、`CRITIC_SYSTEM`、`REVISE_SYSTEM`、`STYLE_FIX_SYSTEM` 全部从 Python 导出成 `go/internal/generate/prompts.json` 再 `go:embed`，两边同源。
@@ -418,3 +418,21 @@ data/
 验证：`selfcheck.py` 225 passed；`parity_misc.py` / `parity_round2.py` / `review_parity.py` 均 0 差异；8770 由 `vibe-learning.exe` 监听，页面标题 `Vibe-Learning · 边讲边画`，首页 9 卡、`errs` 为空。
 
 注意：已导出的旧笔记正文与旧 INDEX.md 页脚仍是 "Vibe-Pi"，重新导出全部笔记即可刷新。
+
+---
+
+## 13. 2026-12-16 目录整理
+
+根目录只留运行要用的文件与三份手册（`README.md` / `GUIDE.md` / `USAGE.md`）加 `DEVLOG.md`。
+
+| 处置 | 对象 |
+|---|---|
+| 归档到 `archive/design/` | `DESIGN-*.md` 七份、`COMPETITORS.md` |
+| 归档到 `archive/plan/` | `PLAN-depi-go.md`、`SPEC-go-remaining.md`（原 `docs/`） |
+| 删除截图 | `preview-*.png` 三十余张、`ui-*.png`、`v4-*.png`、`turns-fix.png`（均在 `.gitignore` 内或已不再需要） |
+| 删除草稿与日志 | `last.json`、`last_id.txt`、`_split_map.json`、`index.single.html.bak`、`*.log` |
+| 删除缓存 | `__pycache__/`、`_geo/`（11 MB，外部审计中间产物） |
+
+保留：`_notify.ps1`（`report.py` 的通知脚本）、`migrate_v2.py`（旧数据升 v2 的一次性脚本）、`bin/`、`data/`、`vendor/`。
+
+`archive/README.md` 说明了两类归档的内容；`DEVLOG` 与 `archive/plan/` 内相互引用的路径已同步。

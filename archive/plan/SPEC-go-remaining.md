@@ -1,6 +1,6 @@
 # Go 后端收尾 Spec（剩余 17 个路由 + 3 处半成品）
 
-> 状态：**已完成（2026-12-15，提交 5f41038）**。20 项全部落地，`tools/parity_round2.py` 差异 0；8770 已由 Go 后端接管（见 `docs/PLAN-depi-go.md` 与 `DEVLOG.md` 第 11 节）。
+> 状态：**已完成（2026-12-15，提交 5f41038）**。20 项全部落地，`tools/parity_round2.py` 差异 0；8770 已由 Go 后端接管（见 `archive/plan/PLAN-depi-go.md` 与 `DEVLOG.md` 第 11 节）。
 
 > 定位：本文件是 Go 侧补齐剩余接口的施工说明。每个条目写清入参、返回、落盘、校验与验收方式。
 > 事实来源一律以 `server.py` 与 `report.py` 的同名函数为准；两侧字段名、错误串、边界夹取保持相同。
@@ -138,7 +138,7 @@
 
 6. `patch` 的落盘：把模型给的增量合并进 `spec`（节点、边、页、quiz），`turns` 追加一条（`id`、`q`、`at`、`kind`、`addedNodes`、`addedSteps`），然后写回。
 
-**说明**：Python 在 `patch` 之后起 `quality_new_steps` 后台线程复核新增页。Go 本轮**不做**这项，返回里不写 `quality` 的新值（保持原值），并在 `docs/PLAN-depi-go.md` 记录差异。前端不依赖它。
+**说明**：Python 在 `patch` 之后起 `quality_new_steps` 后台线程复核新增页。Go 本轮**不做**这项，返回里不写 `quality` 的新值（保持原值），并在 `archive/plan/PLAN-depi-go.md` 记录差异。前端不依赖它。
 
 **需要新增**：`FOLLOWUP_SYSTEM` 提示词导出；`compact_spec(spec)` 平移（去掉长文本、保留结构）；`split_intent` 平移（若尚未有）。
 
@@ -343,7 +343,7 @@
 
 1. **`auto` 字段类型**：Go 现在按布尔断言，接自动评分后覆盖判定会失效（见 R1）。这是本轮唯一已知会破坏既有行为的改动点，必须附带覆盖用例。
 2. **`settings` 数值是字符串**：`data/settings.json` 里 `timeout`、`retention` 等存成 `"120"`、`"0.9"`。Go 侧读这些值一律走 `floatOf/intOf`（已支持字符串）。新代码不要直接 `.(float64)`。
-3. **后台任务**：Python 在 `patch` 后起 `quality_new_steps` 线程、`sweep` 靠外部定时器触发。Go 本轮同步做、不建后台 goroutine 池；差异记入 `docs/PLAN-depi-go.md`。
+3. **后台任务**：Python 在 `patch` 后起 `quality_new_steps` 线程、`sweep` 靠外部定时器触发。Go 本轮同步做、不建后台 goroutine 池；差异记入 `archive/plan/PLAN-depi-go.md`。
 4. **`file` / `dir` 字段**：`report`、`notes/export`、`notes/list` 返回里含绝对路径，对拍时过滤，不视为差异。
 5. **设置写入缺范围校验**：`POST /api/settings` 的 Go 实现目前直接赋值，Python 的 `save_settings` 按 `_RANGES`/`_ENUMS` 夹取并回 `notes`。M5 一并补上，否则前端提交越界值会写进文件。
 6. **两套 markdown 模板**：`to_markdown` 与 `note_markdown` 字段相近但用途不同，混用会导致导出内容与 Python 不一致。
