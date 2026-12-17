@@ -508,7 +508,7 @@ data/
 
 ---
 
-## 16. 2026-12-17 按评估修正（断点、画布文字、质检数据、lint）
+## 17. 2026-12-17 按评估修正（断点、画布文字、质检数据、lint）
 
 | 项 | 改法 | 验证 |
 |---|---|---|
@@ -519,3 +519,12 @@ data/
 | ESLint 4 条 warning | 把非组件导出挪出组件文件：`ask-store.ts`（`ASK_INPUT_ID`、`useAskStore`）、`explain/readable-error.ts`（`readableError`）、`tour-storage.ts`（`shouldAutoPlayTour`、`markTourDone`）；引用方改导入路径 | `npm run lint` 0 error 0 warning |
 
 回归：`npm run typecheck` 通过；`npm test` 12 files / 125 passed；`npm run build` 通过（`assets/index-Dg6rQWgQ.js`）；`python selfcheck.py` 225 passed；8770 由 Go 继续服务 `web/dist`，页面 `window.__errs` 为空。
+
+---
+
+## 18. 2026-12-17 修复向导第 7、8 步提示卡越出视口
+
+| 项 | 改法 | 验证 |
+|---|---|---|
+| 第 7、8 步提示卡底部越出视口，底部的「跳过 / 上一步 / 开始用」被裁掉 | 原因：`TourDialog` 量卡片高度的 effect 依赖 `[]`，只在 `TourSession` 首次挂载时跑一次；Radix `Portal` 晚一帧才把 `Content` 挂到 document.body，此时 `cardRef.current` 为 `null`，测量直接返回，`cardSize` 一直停在初始估计 380×240。按 240px 夹 `top` 时，真实 356px 的卡片底部就会掉出屏幕。改法：卡片节点改用回调 ref 存进 state（`const [cardEl, setCardEl] = useState<HTMLDivElement \| null>(null)`，`ref={setCardEl}`），测量 effect 依赖 `[cardEl]`，挂上后立即同步量一次并用 `ResizeObserver` 持续跟踪 | 1426×914：第 7 步 `12–345`、第 8 步 `546–902`（vh−12）；默认小窗口 426 高：8 步全部 `bottom ≤ 414`，每步「跳过 / 上一步 / 下一步 / 开始用」全部在视口内；点「开始用」后弹窗消失、写入 `vibe-tour-done=1`、回到起始页 |
+| 回归测试 | `TourDialog.test.tsx` 原用例把同尺寸 `rect`（200×100）套给所有元素，改为只给目标元素；新增用例模拟卡片真实高度 356px，断言 `top=400px` 且底边正好等于 `innerHeight−12` | `npm test` 12 files / 126 passed；`npm run typecheck` 通过；`npm run lint` 0/0；`npm run build` 通过（`assets/index-CTDA3WSi.js`） |

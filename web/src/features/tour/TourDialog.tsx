@@ -36,7 +36,8 @@ function TourSession(props: {
     scrollY: typeof window === "undefined" ? 0 : window.scrollY,
   });
   const closingRef = useRef(false);
-  const cardRef = useRef<HTMLDivElement>(null);
+  /** 提示卡节点：用回调 ref 存进 state，Portal 晚一帧挂载也能接上 ResizeObserver */
+  const [cardEl, setCardEl] = useState<HTMLDivElement | null>(null);
 
   const [step, setStep] = useState(0);
   const current = steps[step] ?? steps[0];
@@ -177,20 +178,21 @@ function TourSession(props: {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // 量出提示卡真实高度，用于上下翻转与夹回
+  // 量出提示卡真实高度，用于上下翻转与夹回；等正文换步增高后 ResizeObserver 会重新上报
   useEffect(() => {
-    const el = cardRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => {
-      const rect = el.getBoundingClientRect();
+    if (!cardEl) return;
+    const measure = () => {
+      const rect = cardEl.getBoundingClientRect();
       const w = Math.round(rect.width);
       const h = Math.round(rect.height);
       if (w <= 0 || h <= 0) return;
       setCardSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
-    });
-    observer.observe(el);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(cardEl);
     return () => observer.disconnect();
-  }, []);
+  }, [cardEl]);
 
   const isFirst = step <= 0;
   const isLast = step >= steps.length - 1;
@@ -228,7 +230,7 @@ function TourSession(props: {
         )}
 
         <DialogPrimitive.Content
-          ref={cardRef}
+          ref={setCardEl}
           className={cn(
             "fixed z-[60] flex max-h-[min(420px,calc(100dvh-24px))] w-[min(380px,calc(100vw-24px))] flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-popover p-5 text-popover-foreground shadow-overlay outline-none data-[state=open]:animate-reveal motion-reduce:animate-none",
             layout ? undefined : "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2",

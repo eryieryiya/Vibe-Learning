@@ -98,7 +98,13 @@ describe("TourDialog 聚光灯向导", () => {
       y: 200,
       toJSON: () => ({}),
     } as DOMRect;
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(rect);
+    // 提示卡单独给一个真实尺寸：jsdom 里 ResizeObserver 不回传，节点挂载后立刻同步量一次
+    const cardRect = { ...rect, width: 380, height: 210 } as DOMRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.getAttribute("role") === "dialog" ? cardRect : rect;
+    });
 
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -120,6 +126,41 @@ describe("TourDialog 聚光灯向导", () => {
     expect(dialog.style.left).toBe("210px");
     expect(dialog.style.top).toBe("322px");
     expect(screen.queryByText(/当前页面没有找到对应位置/)).not.toBeInTheDocument();
+  });
+
+  it("提示卡比初始估算更高时按实际高度夹回视口，按钮不会掉到屏幕外", async () => {
+    // 目标占满中部，提示卡只能贴底：用旧估算 240px 时 top 会被夹到 516px，真实高度 356px 时底部越界
+    const rect = {
+      left: 300,
+      top: 48,
+      width: 200,
+      height: 576,
+      right: 500,
+      bottom: 624,
+      x: 300,
+      y: 48,
+      toJSON: () => ({}),
+    } as DOMRect;
+    const cardRect = { ...rect, width: 380, height: 356 } as DOMRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.getAttribute("role") === "dialog" ? cardRect : rect;
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <div data-tour="ask-box">示例目标</div>
+        <TourDialog open onOpenChange={() => {}} targetTimeoutMs={200} />
+      </MemoryRouter>,
+    );
+
+    const dialog = screen.getByRole("dialog");
+    await waitFor(() => {
+      expect(dialog.style.top).toBe("400px");
+    });
+    expect(dialog.style.left).toBe("210px");
+    expect(parseInt(dialog.style.top, 10) + 356).toBe(window.innerHeight - 12);
   });
 
   it("目标缺失时降级为居中文字卡并提示", async () => {
