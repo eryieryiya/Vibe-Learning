@@ -439,7 +439,7 @@ def t_robustness():
     bad = S.topic_path("broken-test01")
     open(bad, "w", encoding="utf-8").write("{ this is not json ")
     got = S.load_topic("broken-test01")
-    check("坏 JSON 返回 None 而不是抛异常", got is None)
+    check("坏 JSON 返回 None，不抛异常", got is None)
     check("坏文件被挪进 corrupt/", not os.path.exists(bad)
           and os.path.exists(os.path.join(S.CORRUPT_DIR, "broken-test01.json.bad")))
 
@@ -680,7 +680,7 @@ def t_round_schedule():
     st = S.load_settings()
     st["_reviewCount"] = 0
     exp_days, _ = S.next_interval(2, 0, float(st["review"]["ease"]["start"]), st)
-    check("间隔按均分（1,3,3→2 档）算，而不是最后一题",
+    check("间隔按均分（1,3,3→2 档）算，不看最后一题",
           o3.get("intervalDays") == exp_days and o3["policy"]["avgScore"] == 2,
           (o3.get("intervalDays"), exp_days, o3.get("policy")))
     rec = S.load_topic(tid)

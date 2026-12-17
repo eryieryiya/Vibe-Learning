@@ -1,0 +1,267 @@
+@import "tailwindcss";
+
+/* 深浅主题由 <html class="dark"> 切换（见 src/lib/theme.ts），不用媒体查询变体 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ------------------------------------------------------------------
+ * 设计 token：纸面阅读感
+ * 颜色、字体、间距、圆角、阴影、动效全部走 CSS 变量，
+ * Tailwind 主题在下面的 @theme 里映射到这些变量。
+ * ------------------------------------------------------------------ */
+:root {
+  color-scheme: light;
+
+  /* 颜色：暖中性纸色底 + 墨色文字 + 墨绿强调色 */
+  --background: #f7f4ee;
+  --foreground: #1f1d1a;
+  --card: #fcfaf6;
+  --card-foreground: #1f1d1a;
+  --popover: #fffdf9;
+  --popover-foreground: #1f1d1a;
+  --primary: #2f6f61;
+  --primary-foreground: #ffffff;
+  --brand: #2f6f61; /* 强调色文字/图标，深色主题下换亮一档 */
+  --secondary: #ece7dc;
+  --secondary-foreground: #2a2621;
+  --muted: #efeadf;
+  --muted-foreground: #6a6358;
+  --accent: #e6efe9;
+  --accent-foreground: #1f1d1a;
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --border: #e0dacd;
+  --input: #d5cebf;
+  --ring: #2f6f61;
+
+  /* 掌握度五色：灰未学 / 蓝学过未测 / 红薄弱 / 黄巩固中 / 绿已掌握 */
+  --mastery-none: #6f6a61;
+  --mastery-none-soft: #e9e4da;
+  --mastery-new: #2f6f9f;
+  --mastery-new-soft: #dfe9f1;
+  --mastery-weak: #b3392f;
+  --mastery-weak-soft: #f6e1dd;
+  --mastery-learning: #8a5d0f;
+  --mastery-learning-soft: #f6ecd4;
+  --mastery-mastered: #2f7a4f;
+  --mastery-mastered-soft: #dff0e5;
+
+  /* 字体：中文无衬线栈 / 衬线标题 / 等宽代码 */
+  --font-family-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Source Han Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-family-serif: "Noto Serif SC", "Songti SC", "STSong", "SimSun", "Source Han Serif SC",
+    serif;
+  --font-family-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo,
+    Consolas, monospace;
+
+  /* 间距：8px 栅格（--space-0-5 是半格 4px） */
+  --space-0-5: 0.25rem;
+  --space-1: 0.5rem;
+  --space-1-5: 0.75rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 2rem;
+  --space-5: 2.5rem;
+  --space-6: 3rem;
+  --space-8: 4rem;
+
+  /* 圆角：默认 10px */
+  --radius: 0.625rem;
+
+  /* 阴影：只给浮层 */
+  --elevation-popover: 0 1px 2px rgb(31 29 26 / 0.08), 0 10px 24px -10px rgb(31 29 26 / 0.2);
+  --elevation-overlay: 0 1px 2px rgb(31 29 26 / 0.06), 0 18px 40px -12px rgb(31 29 26 / 0.24);
+
+  /* 动效：克制 */
+  --duration-reveal: 150ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* 布局 */
+  --topbar-height: 3.5rem;
+  /* 三栏宽度：1280–1500 常用笔记本宽度下收一点，给中栏留出空间；≥1600 回到原尺寸 */
+  --workbench-left: clamp(17rem, 22vw, 20rem);
+  --workbench-right: clamp(19rem, 25vw, 26rem);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: #171614;
+  --foreground: #ece8e0;
+  --card: #1d1c19;
+  --card-foreground: #ece8e0;
+  --popover: #21201c;
+  --popover-foreground: #ece8e0;
+  --primary: #2f6f61;
+  --primary-foreground: #ffffff;
+  --brand: #7cc0ae;
+  --secondary: #2a2824;
+  --secondary-foreground: #ece8e0;
+  --muted: #26241f;
+  --muted-foreground: #a59e92;
+  --accent: #24332e;
+  --accent-foreground: #ece8e0;
+  --destructive: #c9483c;
+  --destructive-foreground: #ffffff;
+  --border: #33302a;
+  --input: #3d392f;
+  --ring: #6fb3a2;
+
+  --mastery-none: #9c968b;
+  --mastery-none-soft: #2b2925;
+  --mastery-new: #6aa9d6;
+  --mastery-new-soft: #1e2a33;
+  --mastery-weak: #e58a7c;
+  --mastery-weak-soft: #33211e;
+  --mastery-learning: #dcab4b;
+  --mastery-learning-soft: #322a18;
+  --mastery-mastered: #6cc08a;
+  --mastery-mastered-soft: #1c2e23;
+
+  --elevation-popover: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 24px -10px rgb(0 0 0 / 0.6);
+  --elevation-overlay: 0 1px 2px rgb(0 0 0 / 0.4), 0 18px 40px -12px rgb(0 0 0 / 0.7);
+}
+
+/* ------------------------------------------------------------------
+ * Tailwind 主题：把工具类映射到上面的 token
+ * ------------------------------------------------------------------ */
+@theme {
+  /* 宽屏阈值：三栏各自独立滚动的分界，与 src/lib/hooks/use-media-query.ts 的 WIDE_BREAKPOINT 保持一致 */
+  --breakpoint-wide: 1280px;
+
+  /* 动效工具类：animate-reveal（淡入上浮）、animate-fade（淡入） */
+  --animate-reveal: vibe-reveal var(--duration-reveal) var(--ease-out) both;
+  --animate-fade: vibe-fade var(--duration-reveal) var(--ease-out) both;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-brand: var(--brand);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-mastery-none: var(--mastery-none);
+  --color-mastery-none-soft: var(--mastery-none-soft);
+  --color-mastery-new: var(--mastery-new);
+  --color-mastery-new-soft: var(--mastery-new-soft);
+  --color-mastery-weak: var(--mastery-weak);
+  --color-mastery-weak-soft: var(--mastery-weak-soft);
+  --color-mastery-learning: var(--mastery-learning);
+  --color-mastery-learning-soft: var(--mastery-learning-soft);
+  --color-mastery-mastered: var(--mastery-mastered);
+  --color-mastery-mastered-soft: var(--mastery-mastered-soft);
+
+  --font-sans: var(--font-family-sans);
+  --font-serif: var(--font-family-serif);
+  --font-mono: var(--font-family-mono);
+
+  --radius-sm: 0.375rem;
+  --radius-md: var(--radius);
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
+
+  --shadow-popover: var(--elevation-popover);
+  --shadow-overlay: var(--elevation-overlay);
+
+  /* 语义间距：8px 栅格上的常用档位，数字刻度仍是 4px 基准 */
+  --spacing-gutter: var(--space-1);
+  --spacing-stack: var(--space-2);
+  --spacing-block: var(--space-3);
+  --spacing-section: var(--space-4);
+  --spacing-page: var(--space-6);
+  --spacing-topbar: var(--topbar-height);
+  --spacing-rail: var(--workbench-left);
+  --spacing-panel: var(--workbench-right);
+}
+
+/* ------------------------------------------------------------------
+ * 基础层
+ * ------------------------------------------------------------------ */
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-family-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-family-serif);
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--primary) 22%, transparent);
+  }
+}
+
+/* ------------------------------------------------------------------
+ * 动效：节点显影 150ms 淡入上浮、翻页淡入；全局尊重 prefers-reduced-motion
+ * ------------------------------------------------------------------ */
+@keyframes vibe-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vibe-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.reveal {
+  animation: vibe-reveal var(--duration-reveal) var(--ease-out) both;
+}
+
+.page-fade {
+  animation: vibe-fade var(--duration-reveal) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

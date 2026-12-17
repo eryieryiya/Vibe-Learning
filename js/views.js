@@ -169,7 +169,7 @@ export async function openSettings(){
     });
     html += '</div></div>';
   });
-  html += '<div class="placeholder-note">这些是策略，不是事实：想改就改，改完立刻生效（不用重启）。<br>'
+  html += '<div class="placeholder-note">这些只是默认策略，可以随时改，改完立刻生效（不用重启）。<br>'
     + '「2 分每次乘 1.2」意味着连着几次卡顿，间隔只会慢慢长；想让复习更密，把系数调小。</div>';
   openModal("设置", html, '<button class="btn primary" id="saveSet">保存</button>'
     + '<button class="btn" id="resetSet">恢复默认</button>');
@@ -953,7 +953,7 @@ export async function showSettingsPage(){
   html += '<div class="setacts"><button class="btn primary" id="saveSet2">保存</button>'
         + '<button class="btn" id="resetSet2">恢复默认</button>'
         + '<span class="hintline" id="setMsg">改完立即生效，不用重启</span></div></div>';
-  renderPanel("设置", "这些是策略，不是事实：想改就改", html);
+  renderPanel("设置", "这些只是默认策略，可以随时改", html);
   const save = $("#saveSet2");
   if(save) save.onclick = async () => {
     const patch = {};

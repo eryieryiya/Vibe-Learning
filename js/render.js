@@ -173,7 +173,7 @@ export function render(){
     const hot = current.has(e.from) && current.has(e.to);
     const st = anchor(a, b.cx, b.cy), en = anchor(b, a.cx, a.cy);
     const sx = st[0], sy = st[1];
-    // 终点往回收 3px，让箭头尖贴住边框，而不是钻到框底下
+    // 终点往回收 3px，让箭头尖贴住边框，避免钻到框底下
     const len = Math.hypot(en[0] - sx, en[1] - sy) || 1;
     const ex = en[0] - (en[0] - sx) / len * 3, ey = en[1] - (en[1] - sy) / len * 3;
 

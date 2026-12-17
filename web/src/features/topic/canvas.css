@@ -1,0 +1,141 @@
+/*
+ * 画布配色：把旧 TONE 的语义映射到 CSS 变量，深浅两套主题各一份。
+ * 屏幕上的 SVG 只引用变量，切主题不用重算布局；
+ * 导出时用 src/lib/layout/tone.ts 里的实色表，与这里逐项一致。
+ * 深色下底色压暗、描边提亮、文字用亮墨色，不会出现「浅底白字」。
+ */
+:root {
+  --tone-main-fill: #eef6f4;
+  --tone-main-stroke: #2f6f61;
+  --tone-main-ink: #1f4f45;
+  --tone-input-fill: #fdf3e7;
+  --tone-input-stroke: #b6653a;
+  --tone-input-ink: #8a4a26;
+  --tone-output-fill: #eef1fb;
+  --tone-output-stroke: #4457a8;
+  --tone-output-ink: #33418a;
+  --tone-warn-fill: #fdeeee;
+  --tone-warn-stroke: #b23b3b;
+  --tone-warn-ink: #8f2c2c;
+  --tone-none-fill: #f6f4ef;
+  --tone-none-stroke: #b9b2a6;
+  --tone-none-ink: #6b6358;
+  --tone-fresh-fill: #eef4fb;
+  --tone-fresh-stroke: #3f6ea8;
+  --tone-fresh-ink: #2c4d78;
+  --tone-weak-fill: #fdeeee;
+  --tone-weak-stroke: #b23b3b;
+  --tone-weak-ink: #8f2c2c;
+  --tone-learning-fill: #fdf3e7;
+  --tone-learning-stroke: #b6653a;
+  --tone-learning-ink: #8a4a26;
+  --tone-mastered-fill: #eef6f4;
+  --tone-mastered-stroke: #2f6f61;
+  --tone-mastered-ink: #1f4f45;
+  --tone-pending-fill: #fbf8ef;
+  --tone-pending-stroke: #c2a24a;
+  --tone-pending-ink: #7a6420;
+
+  --canvas-surface: var(--card);
+  --canvas-edge: #c6bcb1;
+  --canvas-edge-hot: #7fb3a5;
+  --canvas-arrow: #a99f94;
+  --canvas-arrow-hot: #2f6f61;
+  --canvas-label-ink: #4a4038;
+  --canvas-label-halo: var(--card);
+  --canvas-plain-ink: #7b7268;
+  --canvas-badge-ink: #ffffff;
+}
+
+:root.dark {
+  --tone-main-fill: #1b2b27;
+  --tone-main-stroke: #5fa593;
+  --tone-main-ink: #d3ebe4;
+  --tone-input-fill: #2d2119;
+  --tone-input-stroke: #d18b5d;
+  --tone-input-ink: #f3d9c6;
+  --tone-output-fill: #1d2234;
+  --tone-output-stroke: #8094d9;
+  --tone-output-ink: #d6def7;
+  --tone-warn-fill: #2f1d1c;
+  --tone-warn-stroke: #da766f;
+  --tone-warn-ink: #f6d2ce;
+  --tone-none-fill: #25231f;
+  --tone-none-stroke: #8f887b;
+  --tone-none-ink: #cdc6ba;
+  --tone-fresh-fill: #1b2532;
+  --tone-fresh-stroke: #70a0d1;
+  --tone-fresh-ink: #d2e2f2;
+  --tone-weak-fill: #2f1d1c;
+  --tone-weak-stroke: #da766f;
+  --tone-weak-ink: #f6d2ce;
+  --tone-learning-fill: #2d2119;
+  --tone-learning-stroke: #d18b5d;
+  --tone-learning-ink: #f3d9c6;
+  --tone-mastered-fill: #1b2b27;
+  --tone-mastered-stroke: #5fa593;
+  --tone-mastered-ink: #d3ebe4;
+  --tone-pending-fill: #2b2718;
+  --tone-pending-stroke: #d9be6d;
+  --tone-pending-ink: #f0e2b6;
+
+  --canvas-surface: var(--card);
+  --canvas-edge: #4b463e;
+  --canvas-edge-hot: #5fa593;
+  --canvas-arrow: #6f695f;
+  --canvas-arrow-hot: #7cc0ae;
+  --canvas-label-ink: #d6cfc3;
+  --canvas-label-halo: var(--card);
+  --canvas-plain-ink: #a59e92;
+  --canvas-badge-ink: #171614;
+}
+
+/* SVG 里的文字：字号与字重沿用旧 css/app.css */
+.canvas-svg .node-label {
+  font: 600 16px/1.2 var(--font-family-sans);
+}
+
+.canvas-svg .node-plain {
+  font: 400 12.5px/1.2 var(--font-family-sans);
+  fill: var(--canvas-plain-ink);
+}
+
+.canvas-svg .node-badge {
+  font: 600 11px/1 var(--font-family-sans);
+  fill: var(--canvas-badge-ink);
+}
+
+.canvas-svg .edge-label {
+  font: 400 13.5px/1.2 var(--font-family-sans);
+  fill: var(--canvas-label-ink);
+  paint-order: stroke;
+  stroke: var(--canvas-label-halo);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+.canvas-svg .edge-label.is-hot {
+  font-weight: 600;
+}
+
+/* 节点可点：悬停与键盘焦点各给一圈细环，不改版式 */
+.canvas-svg .canvas-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.canvas-svg .canvas-node-ring {
+  fill: none;
+  stroke: var(--ring);
+  stroke-width: 1.5;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.canvas-svg .canvas-node:hover .canvas-node-ring {
+  opacity: 0.45;
+}
+
+.canvas-svg .canvas-node:focus-visible .canvas-node-ring {
+  opacity: 1;
+}

@@ -17,6 +17,7 @@ type Server struct {
 	Model     string
 	LLMBase   string
 	WebDir    string
+	DistDir   string // React 产物目录（<repo>/web/dist），空或不可用时根路径退回旧页面
 	StartedAt time.Time
 }
 

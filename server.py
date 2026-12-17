@@ -164,7 +164,7 @@ SYSTEM = """你是一位边讲边画的老师。学生问一个概念，你要�
 11. unsure 最多 2 条：确实拿不准的（例如数值口径不同、学界有分歧、教材写法不一）才写，
     宁可空着也不要凑。这里写的会进入「未决疑点」清单，由人或后续追问去消。
 
-12. quiz 出 3-4 道题，覆盖全篇而不是只考第一页；答案要能直接对照，不要"见上文"。
+12. quiz 出 3-4 道题，覆盖全篇，别只考第一页；答案要能直接对照，不要"见上文"。
    问题要问机制（为什么/会怎样），不要问名词定义。
 
 """ + LANG_RULES + STYLE_RULES
@@ -358,7 +358,7 @@ def next_interval(score, prev, ef, st):
     """按用户设定的策略算下次间隔与新的难度系数。
 
     plan.mode != auto 时走「自选节奏」：按第几次复习取固定序列，
-    忘了（<=1 分）退回上一档，而不是继续拉长。
+    忘了（<=1 分）退回上一档，不再继续拉长。
     """
     plan = st.get("plan") or {}
     mode = (plan.get("mode") or "auto").strip()
@@ -445,7 +445,7 @@ def call_pi(question, note=None, system=None, model=None, timeout=None):
                         provider=CFG["provider"],
                         root=ROOT)
 
-FOLLOWUP_SYSTEM = """学生已经看过一张讲解图，现在提出追问。你的任务是把图**长出来**，不是重画。
+FOLLOWUP_SYSTEM = """学生已经看过一张讲解图，现在提出追问。你的任务是在原图上演化新内容，不要重画整张图。
 
 只输出一个 JSON，放在 ```json 代码块里：
 {
@@ -497,7 +497,7 @@ GRADE_SYSTEM = """你是评分员。判断学生对一道概念题的回答有�
 [例 2] 问：为什么会有四季？参考：同上。
 学生答：因为地球离太阳有远有近，近了就热，远了就冷。
 → {"score": 1, "verdict": "错", "covered": [], "missing": ["地轴倾斜", "太阳高度与昼长变化"],
- "correction": "四季主因是地轴倾斜导致的太阳高度与昼长变化，不是日地距离（全年只差约 3%）"}
+ "correction": "四季主因是地轴倾斜导致的太阳高度与昼长变化；日地距离全年只差约 3%，可以排除"}
 
 [例 3] 问：为什么会有四季？参考：同上。
 学生答：因为地轴是斜的，所以太阳照得不一样。
@@ -583,14 +583,14 @@ CRITIC_SYSTEM = """你是审查员。给你一节讲解的正文（按页）与�
 fact    = 事实错误、数值错误、因果方向说反、把甲的作用说成乙的。必须阻断。
 logic   = 页与页之间跳跃、结论先于前提、前后自相矛盾。必须阻断。
 vague   = 只有名词堆砌、没有讲出机制（但不算错）。只记录。
-offtopic= 讲的内容不是在回答这个问题。必须阻断。
+offtopic= 讲的内容没有回答这个问题。必须阻断。
 
 硬规则：
 - 最多 5 条，按严重程度排序；没有问题就返回空数组和 pass。
 - 不许夸奖、不许复述原文、不许提"更生动""更通俗"这类风格意见。
 - 每条必须给 quote 原文片段，拿不到原文片段的意见视为无效。
 - 你看不到图，不要评价排版、配色、节点位置。
-- 审的是"讲得对不对"，不是"写得好不好"。"""
+- 只审"讲得对不对"，不管"写得好不好"。"""
 
 REVISE_SYSTEM = """你是修订者。给你一节讲解的原文和审查意见，只改被点名的页。
 
@@ -2889,7 +2889,7 @@ def validate_patch(patch, spec):
 
 
 # ---------------- 话题边界：重新画 vs 追问 ----------------
-# 只有带冒号的显式前缀才算「意图声明」。「重新画一张图，字号调大」是追问，不是新话题。
+# 只有带冒号的显式前缀才算「意图声明」。「重新画一张图，字号调大」属于追问，不会当成新话题。
 INTENT_NEW = re.compile(r"^(?:重新画|重画|新话题|换个话题|另起一篇|换一篇)\s*[：:]\s*")
 INTENT_FOLLOW = re.compile(r"^(?:追问|接着问|顺着问|继续说)\s*[：:]\s*")
 
@@ -3148,7 +3148,7 @@ def handle_review(b):
         if score not in (1, 2, 3):
             return 400, {"error": "selfScore must be 1-3"}
         source = "self"
-        # 刚被自动评过 → 视为覆盖，改那一条而不是新增
+        # 刚被自动评过 → 视为覆盖，直接改写那一条
         for r in reversed(rec.get("reviews") or []):
             if r.get("qIndex") == qi and r.get("auto") and time.time() - r.get("at", 0) < 900:
                 r["override"] = True
@@ -3161,7 +3161,7 @@ def handle_review(b):
     st = load_settings()
     prev = int(rec.get("intervalDays") or 0)
     ef = float(rec.get("ease") or st["review"]["ease"]["start"])
-    # 覆盖评分时，排期要按被覆盖的那条所在的轮次重算，而不是「下一轮」
+    # 覆盖评分时，排期要按被覆盖的那条所在的轮次重算，避免落到「下一轮」
     rnd = int(rec.get("round") or 1) if over_round is None else int(over_round)
 
     if not overrode:

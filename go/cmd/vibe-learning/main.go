@@ -51,10 +51,37 @@ func main() {
 			srv.WebDir = filepath.Dir(root)
 		}
 	}
+	srv.DistDir = env("VIBE_LEARNING_DIST", "")
+	if srv.DistDir == "" {
+		srv.DistDir = inferDistDir(srv.WebDir)
+	}
 
-	log.Printf("[go] http://%s  data=%s  topics=%d", addr, root, st.CountTopics())
+	log.Printf("[go] http://%s  data=%s  web=%s  dist=%s  topics=%d", addr, root, srv.WebDir, srv.DistDir, st.CountTopics())
 	if err := http.ListenAndServe(addr, srv.Routes()); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+// inferDistDir：默认找 <repo>/web/dist。依次试 WebDir、exe 的上一级（bin/ 的上级）、
+// exe 同级、当前目录。都不存在就返回 WebDir 下的那个路径：静态处理每次请求都会重新判断
+// web/dist 是否可用，目录后建好也能自动接上。
+func inferDistDir(webDir string) string {
+	var cands []string
+	if webDir != "" {
+		cands = append(cands, filepath.Join(webDir, "web", "dist"))
+	}
+	if exe, err := os.Executable(); err == nil {
+		exeDir := filepath.Dir(exe)
+		cands = append(cands,
+			filepath.Join(filepath.Dir(exeDir), "web", "dist"),
+			filepath.Join(exeDir, "web", "dist"))
+	}
+	cands = append(cands, filepath.Join("web", "dist"))
+	for _, c := range cands {
+		if fi, err := os.Stat(filepath.Join(c, "index.html")); err == nil && !fi.IsDir() {
+			return c
+		}
+	}
+	return cands[0]
 }

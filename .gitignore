@@ -20,3 +20,10 @@ v4-*.png
 ui-*.png
 geo-*.png
 bin/
+
+# Trae
+.trae/
+
+# React 前端产物
+web/node_modules/
+web/dist/

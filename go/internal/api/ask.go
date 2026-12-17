@@ -45,7 +45,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t0 := time.Now()
-	// 追问：带 topicId（且 mode 不是 new）就留在这张图里；否则走新建
+	// 追问：带 topicId（且 mode 不为 new）就留在这张图里；否则走新建
 	topicID := ""
 	if mode != "new" {
 		topicID = strings.TrimSpace(str(body["topicId"]))
