@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -19,10 +20,27 @@ type Server struct {
 	WebDir    string
 	DistDir   string // React 产物目录（<repo>/web/dist），空或不可用时根路径退回旧页面
 	StartedAt time.Time
+
+	// 账号模式：VIBE_LEARNING_AUTH=1 时启用（游客/注册/登录、按账号隔离数据、每日生成额度）。
+	// 关闭时全部请求走基础 Store，行为与旧版一致（本机单用户 / 对拍 / 旧测试）。
+	AuthOn   bool
+	baseRoot string
+	auth     *authStore
+}
+
+func authEnvOn() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("VIBE_LEARNING_AUTH")))
+	return v == "1" || v == "true" || v == "on" || v == "yes"
 }
 
 func New(st *store.Store, version, model string) *Server {
-	return &Server{Store: st, Version: version, Model: model, StartedAt: time.Now()}
+	s := &Server{Store: st, Version: version, Model: model, StartedAt: time.Now()}
+	s.AuthOn = authEnvOn()
+	s.baseRoot = st.Root
+	if s.AuthOn {
+		s.auth = newAuthStore(st.Root)
+	}
+	return s
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -34,7 +52,38 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 func (s *Server) Routes() http.Handler {
-	mux := http.NewServeMux()
+	base := http.NewServeMux()
+	s.register(base)
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if strings.HasPrefix(p, "/api/auth/") {
+			s.authHandler(w, r)
+			return
+		}
+		if !s.AuthOn {
+			base.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(p, "/api/") {
+			uid, ok := s.currentUID(r)
+			if !ok {
+				writeJSON(w, 401, map[string]any{"error": "unauthorized", "message": "请先登录或使用游客试用"})
+				return
+			}
+			us := *s
+			us.Store = s.userStore(uid)
+			mux := http.NewServeMux()
+			us.register(mux)
+			r.Header.Set("X-VL-UID", uid)
+			mux.ServeHTTP(w, r)
+			return
+		}
+		base.ServeHTTP(w, r)
+	})
+	return s.gate(h)
+}
+
+func (s *Server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/healthz", s.healthz)
 	mux.HandleFunc("/api/topics", s.listTopics)
 	mux.HandleFunc("/api/topic/", s.getTopic)
@@ -94,8 +143,18 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/report", s.report)
 	mux.HandleFunc("/api/sweep", s.sweep)
 	mux.HandleFunc("/api/backfill-tags", s.backfillTags)
+	// 五条理念落地：闭卷重建、每页 checkpoint、按错因重讲、讲一遍
+	mux.HandleFunc("/api/rebuild", s.rebuild)
+	mux.HandleFunc("/api/checkpoint", s.checkpoint)
+	mux.HandleFunc("/api/reteach", s.reteach)
+	mux.HandleFunc("/api/lecture", s.lecture)
+	// 自学时段、今天、日历订阅、举报
+	mux.HandleFunc("/api/slots", s.slots)
+	mux.HandleFunc("/api/today", s.today)
+	mux.HandleFunc("/api/calendar.ics", s.calendarICS)
+	mux.HandleFunc("/api/feedback", s.feedback)
+	mux.HandleFunc("/api/import", s.importData)
 	mux.Handle("/", s.staticHandler())
-	return s.gate(mux)
 }
 
 func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {

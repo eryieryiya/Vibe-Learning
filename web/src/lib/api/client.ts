@@ -73,6 +73,8 @@ function httpMessage(status: number, statusText: string): string {
   switch (status) {
     case 400:
       return "请求有误，后端没有接受";
+    case 401:
+      return "需要先登录";
     case 403:
       return "跨站请求被拒绝";
     case 404:
@@ -81,6 +83,8 @@ function httpMessage(status: number, statusText: string): string {
       return "这个接口不接受该请求方法";
     case 409:
       return "正在处理中，请稍候";
+    case 429:
+      return "今天的生成次数用完了，明天再来或注册账号";
     case 415:
       return "请求格式不被接受（需要 application/json）";
     case 500:
@@ -205,6 +209,9 @@ async function send(
   }
 
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("vibe:auth-required"));
+    }
     const data = softParse(text);
     const code = isRecord(data) && typeof data.error === "string" ? data.error : "";
     const message =

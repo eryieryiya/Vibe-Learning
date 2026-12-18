@@ -7,6 +7,10 @@ export interface AskRequest {
   question: string;
   topicId?: string;
   mode?: "new" | "follow" | "";
+  /** 我已知道什么（锚点） */
+  knowns?: string[];
+  /** 我最卡哪一步 */
+  stuck?: string;
 }
 
 /** 新话题 */

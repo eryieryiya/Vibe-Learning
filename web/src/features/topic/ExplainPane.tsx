@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import "katex/dist/katex.min.css";
+import { useNavigate } from "react-router-dom";
 import { ChevronDown, Loader2, Pencil, RotateCcw, Sparkles, Wand2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +15,9 @@ import { cn } from "@/lib/utils";
 import { RescheduleDialog } from "@/features/quiz/RescheduleDialog";
 import { nowSeconds } from "@/lib/time";
 import { useTopicStore } from "@/stores/topic";
+import { useAskStore } from "@/features/ask/ask-store";
+import { CheckpointPanel } from "./CheckpointPanel";
+import { LectureDialog, RebuildDialog, ReportDialog } from "./LoopDialogs";
 import type { QualityInfo, Turn } from "@/types/common";
 import {
   EditDialog,
@@ -199,7 +203,12 @@ export function ExplainPane(props: { topicId: string }) {
   const [metaOpen, setMetaOpen] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
+  const [rebuildOpen, setRebuildOpen] = useState(false);
+  const [lectureOpen, setLectureOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [busy, setBusy] = useState<"restyle" | "expand" | null>(null);
+  const navigate = useNavigate();
+  const setAskDraft = useAskStore((s) => s.setDraft);
 
   // 换话题 / 换页时重置对话框：在渲染期调整，避免 effect 里同步 setState
 
@@ -216,6 +225,11 @@ export function ExplainPane(props: { topicId: string }) {
   const reviews = record?.reviews ?? [];
   const doubts = record?.doubts ?? [];
   const openDoubts = doubts.filter((d) => d.status === "open" || d.status === "investigating").length;
+  const rawNext = spec?.nextQuestions;
+  const nextQuestions = (Array.isArray(rawNext) ? rawNext : [])
+    .map((q) => String(q ?? "").trim())
+    .filter((q) => q !== "")
+    .slice(0, 3);
 
   // 质量核查：本地覆盖记录里的值，轮询结果写这里
   const recordQuality = record?.quality;
@@ -516,6 +530,31 @@ export function ExplainPane(props: { topicId: string }) {
             <p className="text-sm text-muted-foreground">这篇还没有分页讲解。</p>
           )}
 
+          {!allMode && current ? (
+            <CheckpointPanel key={`${topicId}:${safeStep}`} topicId={topicId} page={safeStep} />
+          ) : null}
+
+          {!allMode && current && nextQuestions.length > 0 ? (
+            <section aria-label="接着问" className="mt-3 flex flex-col gap-1.5">
+              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground">接着问</h3>
+              <div className="flex flex-wrap gap-1.5">
+                {nextQuestions.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => {
+                      setAskDraft(q);
+                      navigate("/");
+                    }}
+                    className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
           <div className="mt-4 flex flex-col gap-3">
             <TurnsTimeline turns={turns} />
           </div>
@@ -607,8 +646,17 @@ export function ExplainPane(props: { topicId: string }) {
         <Button variant="outline" size="sm" onClick={() => setNoteOpen(true)}>
           笔记
         </Button>
+        <Button variant="outline" size="sm" onClick={() => setRebuildOpen(true)} disabled={allMode || !current}>
+          重建
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setLectureOpen(true)}>
+          讲一遍
+        </Button>
         <Button variant="outline" size="sm" onClick={() => setMetaOpen(true)}>
           信息
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => setReportOpen(true)}>
+          报告问题
         </Button>
       </div>
 
@@ -654,6 +702,22 @@ export function ExplainPane(props: { topicId: string }) {
         quality={quality}
         timedOut={qualityTimedOut}
       />
+      {rebuildOpen ? (
+        <RebuildDialog
+          open
+          onOpenChange={setRebuildOpen}
+          topicId={topicId}
+          pages={steps.map((item) => ({ caption: item?.caption ?? "" }))}
+          onJump={(page) => useTopicStore.getState().goToStep(page)}
+          onDone={() => refreshSafely()}
+        />
+      ) : null}
+      {lectureOpen ? (
+        <LectureDialog open onOpenChange={setLectureOpen} topicId={topicId} onDone={() => refreshSafely()} />
+      ) : null}
+      {reportOpen ? (
+        <ReportDialog open onOpenChange={setReportOpen} topicId={topicId} page={safeStep} />
+      ) : null}
     </div>
   );
 }

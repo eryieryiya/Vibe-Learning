@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { listConcepts } from "@/lib/api/concepts";
 import { cn } from "@/lib/utils";
 import { ASK_INPUT_ID, useAskStore, type AskFailure } from "./ask-store";
 
@@ -35,11 +37,26 @@ export function AskBox({ className, autoFocus = false }: { className?: string; a
   const failure = useAskStore((state) => state.failure);
   const created = useAskStore((state) => state.created);
   const setDraft = useAskStore((state) => state.setDraft);
+  const knowns = useAskStore((state) => state.knowns);
+  const stuck = useAskStore((state) => state.stuck);
+  const toggleKnown = useAskStore((state) => state.toggleKnown);
+  const setStuck = useAskStore((state) => state.setStuck);
   const submit = useAskStore((state) => state.submit);
   const ackCreated = useAskStore((state) => state.ackCreated);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const seenSeq = useRef(created?.seq ?? 0);
   const [now, setNow] = useState(() => Date.now());
+  const [extraOpen, setExtraOpen] = useState(false);
+  const [conceptNames, setConceptNames] = useState<string[]>([]);
+
+  // 展开「已知 / 卡点」时再拉概念卡，最多取 12 个名字
+  useEffect(() => {
+    if (!extraOpen || conceptNames.length > 0) return;
+    listConcepts().then(
+      (res) => setConceptNames(res.concepts.map((c) => c.name).filter(Boolean).slice(0, 12)),
+      () => {},
+    );
+  }, [extraOpen, conceptNames.length]);
 
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus();
@@ -94,6 +111,58 @@ export function AskBox({ className, autoFocus = false }: { className?: string; a
         aria-describedby="ask-box-note"
         className="min-h-20 resize-y bg-card"
       />
+
+      <button
+        type="button"
+        onClick={() => setExtraOpen((v) => !v)}
+        aria-expanded={extraOpen}
+        className="self-start text-xs text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {extraOpen ? "收起「已知道 / 卡在哪」" : "补充：我已知道什么、卡在哪（可选）"}
+        {!extraOpen && (knowns.length > 0 || stuck.trim() !== "") ? " · 已填" : ""}
+      </button>
+
+      {extraOpen ? (
+        <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-2.5">
+          <div>
+            <p className="text-[11px] font-medium text-muted-foreground">我已知道（最多选 6 个）</p>
+            {conceptNames.length === 0 ? (
+              <p className="mt-1 text-[11px] text-muted-foreground">还没有概念卡；空着也能问。</p>
+            ) : (
+              <div className="mt-1 flex flex-wrap gap-1">
+                {conceptNames.map((name) => {
+                  const on = knowns.includes(name);
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => toggleKnown(name)}
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        on
+                          ? "border-primary bg-accent text-brand"
+                          : "border-border text-muted-foreground hover:bg-accent/60",
+                      )}
+                    >
+                      {name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-muted-foreground">我最卡的一步</p>
+            <Input
+              value={stuck}
+              onChange={(event) => setStuck(event.target.value)}
+              placeholder="可选；比如：为什么不是离太阳近所以热"
+              className="mt-1 h-8 text-xs"
+            />
+          </div>
+        </div>
+      ) : null}
 
       <Button onClick={submit} disabled={generating || draft.trim() === ""}>
         {generating ? (

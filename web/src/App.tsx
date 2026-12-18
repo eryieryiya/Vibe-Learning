@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/shell/AppShell";
+import { AuthGate } from "@/features/auth/AuthGate";
 import DashboardPage from "@/pages/DashboardPage";
 import HomePage from "@/pages/HomePage";
 import NotFoundPage from "@/pages/NotFoundPage";
@@ -15,7 +16,8 @@ import TopicPage from "@/pages/TopicPage";
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
+      <AuthGate>
+        <Routes>
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
           <Route path="topic/:id" element={<TopicPage />} />
@@ -25,7 +27,8 @@ export default function App() {
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
-      </Routes>
+        </Routes>
+      </AuthGate>
     </BrowserRouter>
   );
 }

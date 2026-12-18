@@ -69,6 +69,8 @@ export interface TopicSpec {
   edges: SpecEdge[];
   steps: SpecStep[];
   quiz: QuizItem[];
+  /** 前沿问题：模型给的 1–3 个「接着问」 */
+  nextQuestions?: string[];
   /** 模型自述不确定的点（落库后转为疑点） */
   unsure?: unknown[];
   generating?: boolean;

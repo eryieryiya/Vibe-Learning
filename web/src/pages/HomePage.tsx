@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useUIStore } from "@/stores/ui";
 import { AskBox } from "@/features/ask/AskBox";
 import { DueCard } from "@/features/topics/DueCard";
+import { TodayCard } from "@/features/slots/TodayCard";
 import { OpenDoubtsCard } from "@/features/topics/OpenDoubtsCard";
 import { SearchBox } from "@/features/topics/SearchBox";
 import { SearchResults } from "@/features/topics/SearchResults";
@@ -83,6 +84,8 @@ export default function HomePage() {
         </header>
 
         {query ? <SearchResults query={query} /> : null}
+
+        <TodayCard />
 
         <DueCard
           due={due.data?.due ?? []}

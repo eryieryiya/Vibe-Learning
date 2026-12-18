@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"vibe-learning/internal/llm"
 	"vibe-learning/internal/spec"
@@ -14,7 +15,7 @@ import (
 var promptsJSON []byte
 
 var systemPrompt, nodeSys, rewriteSys string
-var gradeSys, followupSys, courseSys, clarifySys, doubtResolver, criticSys, reviseSys, styleFixSys string
+var gradeSys, followupSys, courseSys, clarifySys, doubtResolver, criticSys, reviseSys, styleFixSys, lectureSys string
 
 func init() {
 	var d struct {
@@ -29,12 +30,14 @@ func init() {
 		CriticSys     string `json:"critic_sys"`
 		ReviseSys     string `json:"revise_sys"`
 		StyleFixSys   string `json:"style_fix_sys"`
+		LectureSys    string `json:"lecture_sys"`
 	}
 	if json.Unmarshal(promptsJSON, &d) == nil {
 		systemPrompt, nodeSys, rewriteSys = d.System, d.NodeSys, d.RewriteSys
 		gradeSys, followupSys, courseSys = d.GradeSys, d.FollowupSys, d.CourseSys
 		clarifySys, doubtResolver, criticSys, reviseSys = d.ClarifySys, d.DoubtResolver, d.CriticSys, d.ReviseSys
 		styleFixSys = d.StyleFixSys
+		lectureSys = d.LectureSys
 	}
 }
 
@@ -47,6 +50,7 @@ func DoubtResolverSystem() string { return doubtResolver }
 func CriticSystem() string      { return criticSys }
 func ReviseSystem() string      { return reviseSys }
 func StyleFixSystem() string    { return styleFixSys }
+func LectureSystem() string     { return lectureSys }
 
 // NodeSystem / RewriteSystem 给节点注释与改写用，原文同 Python。
 func NodeSystem() string    { return nodeSys }
@@ -80,8 +84,11 @@ func PageHint(pages any) string {
 		"其余内容（节点、连线、要点、自测）照常，不要因为页数变化而删减讲解深度。", n, n)
 }
 
-// System 返回带页数约束的完整系统提示词。
-func System(pages any) string { return systemPrompt + PageHint(pages) }
+// System 返回带页数约束的完整系统提示词。生成结果额外要求顶层 nextQuestions（前沿问题）。
+func System(pages any) string {
+	return systemPrompt + PageHint(pages) +
+		"\n\n【额外字段】在 JSON 顶层再加 nextQuestions：1–3 个字符串，是学完这篇后最自然的下一步问题（每条 ≤ 30 字、用问句、挂在本文已有概念上），不要写“我想知道更多”这类空话。"
+}
 
 // Result 是一次生成的结果。
 type Result struct {
@@ -92,7 +99,16 @@ type Result struct {
 
 // Run：生成 → 解析 → 校验；硬失败时把错误告诉模型重试一次（与 ask_model 一致）。
 func Run(client *llm.Client, question string, pages any) (*Result, error) {
-	raw, err := client.Complete(System(pages), question)
+	return RunWithExtra(client, question, pages, "")
+}
+
+// RunWithExtra：在问题后追加学习者背景（已知概念、卡点），其余流程同 Run。
+func RunWithExtra(client *llm.Client, question string, pages any, extra string) (*Result, error) {
+	ask := question
+	if e := strings.TrimSpace(extra); e != "" {
+		ask = question + "\n\n" + e
+	}
+	raw, err := client.Complete(System(pages), ask)
 	if err != nil {
 		return nil, err
 	}

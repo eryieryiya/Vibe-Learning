@@ -418,7 +418,7 @@ func (s *Server) addDoubt(tid, text, source string, page any) map[string]any {
 	}
 	src := "user"
 	switch source {
-	case "model", "critic", "quiz", "user", "organize":
+	case "model", "critic", "quiz", "user", "organize", "rebuild", "lecture":
 		src = source
 	}
 	by := "auto"

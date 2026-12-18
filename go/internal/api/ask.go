@@ -44,6 +44,9 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]any{"error": "question too long"})
 		return
 	}
+	if !s.quotaCheck(w, r) {
+		return
+	}
 	t0 := time.Now()
 	// 追问：带 topicId（且 mode 不为 new）就留在这张图里；否则走新建
 	topicID := ""
@@ -67,6 +70,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		}
 		out["mode"] = m
 		out["elapsed"] = float64(int(time.Since(t0).Seconds()*10+0.5)) / 10
+		s.quotaNote(r)
 		if str(res["kind"]) == "patch" {
 			rec, _ := s.Store.ReadTopic(topicID)
 			out["spec"] = rec["spec"]
@@ -98,7 +102,19 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		pages = g["pages"]
 	}
 
-	res, err := generate.Run(client, q, pages)
+	knowns := stringList(body["knowns"], 6, 40)
+	stuck := clipRunes(strings.TrimSpace(str(body["stuck"])), 120)
+	extra := ""
+	if len(knowns) > 0 || stuck != "" {
+		extra = "【学习者背景】"
+		if len(knowns) > 0 {
+			extra += "\n我已经知道：" + strings.Join(knowns, "、") + "。请在讲解里先把新知识挂到这些已知概念上（第一页就点明关系）；不要重复解释它们。"
+		}
+		if stuck != "" {
+			extra += "\n我最卡的是：" + stuck + "。正文必须正面回答这一点。"
+		}
+	}
+	res, err := generate.RunWithExtra(client, q, pages, extra)
 	if err != nil {
 		writeJSON(w, 200, map[string]any{"error": "upstream_unavailable",
 			"message": "模型没给出可用结果：" + err.Error()})
@@ -127,6 +143,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 
 	rec := map[string]any{
 		"v": 2, "id": id, "question": q, "createdAt": now, "updatedAt": now,
+		"knowns": knowns, "stuck": stuck,
 		"tags": tags, "spec": spec,
 		"turns": []any{map[string]any{
 			"id": "t1", "q": q, "at": now, "kind": "initial",
@@ -140,6 +157,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.quotaNote(r)
 	cid := "c" + strings.ReplaceAll(id, "-", "")
 	title := str(spec["title"])
 	summary := str(spec["summary"])
@@ -180,4 +198,30 @@ func parseJSONObject(raw string) (map[string]any, error) {
 		return nil, err
 	}
 	return m, nil
+}
+
+// stringList：把 JSON 里的字符串数组（或 {name} 对象数组）裁成去重、限长的字符串切片。
+func stringList(v any, maxN, width int) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	arr, _ := v.([]any)
+	for _, it := range arr {
+		s := strings.TrimSpace(str(it))
+		if m, ok := it.(map[string]any); ok {
+			s = strings.TrimSpace(str(m["name"]))
+			if s == "" {
+				s = strings.TrimSpace(str(m["label"]))
+			}
+		}
+		s = strings.TrimSpace(clipRunes(s, width))
+		if s == "" || seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+		if len(out) >= maxN {
+			break
+		}
+	}
+	return out
 }

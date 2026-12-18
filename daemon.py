@@ -126,6 +126,8 @@ class Supervisor:
         env.setdefault("VIBE_LEARNING_HOME", DATA)
         env.setdefault("GO_ADDR", "%s:%d" % (HOST, PORT))
         env.setdefault("VIBE_LEARNING_WEB", HERE)
+        # 线上模式：账号与游客、按账号隔离数据、每日生成额度。设 VIBE_LEARNING_AUTH=0 可关。
+        env.setdefault("VIBE_LEARNING_AUTH", "1")
         if engine != "python" and os.path.isfile(go_exe):
             cmd = [go_exe]
             label = "vibe-learning"

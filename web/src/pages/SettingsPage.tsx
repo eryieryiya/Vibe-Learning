@@ -19,6 +19,8 @@ import { exportDownloadUrl } from "@/lib/api/misc";
 import { getSettings, saveSettings } from "@/lib/api/settings";
 import { useTheme, type ThemeMode } from "@/lib/theme";
 import { useUIStore } from "@/stores/ui";
+import { SlotSettings } from "@/features/slots/SlotSettings";
+import { AccountCard, ImportCard } from "@/features/settings/AccountImport";
 import type { Settings, SettingsPatch, SettingsResponse } from "@/types/settings";
 
 type FormValue = string | boolean;
@@ -552,6 +554,12 @@ export default function SettingsPage() {
                 </div>
               </CardContent>
             </Card>
+          </div>
+
+          <div className="mt-6 flex flex-col gap-5">
+            <SlotSettings />
+            <AccountCard />
+            <ImportCard />
           </div>
         </>
       )}

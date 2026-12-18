@@ -17,9 +17,15 @@ export interface AskState {
   status: "idle" | "generating" | "error";
   startedAt: number;
   failure: AskFailure | null;
+  /** 我已知道什么（锚点，最多 6 个） */
+  knowns: string[];
+  /** 我最卡哪一步 */
+  stuck: string;
   /** 最近一次开出的新话题；seq 变化时由挂载中的输入框负责跳转 */
   created: { id: string; seq: number } | null;
   setDraft: (draft: string) => void;
+  toggleKnown: (name: string) => void;
+  setStuck: (stuck: string) => void;
   submit: () => void;
   /** 跳转完成后标记已处理，避免重新挂载时又跳一次 */
   ackCreated: (seq: number) => void;
@@ -34,14 +40,25 @@ export const useAskStore = create<AskState>()((set, get) => ({
   status: "idle",
   startedAt: 0,
   failure: null,
+  knowns: [],
+  stuck: "",
   created: null,
   setDraft: (draft) => set({ draft }),
+  toggleKnown: (name) =>
+    set((state) => {
+      const has = state.knowns.includes(name);
+      if (has) return { knowns: state.knowns.filter((k) => k !== name) };
+      if (state.knowns.length >= 6) return {};
+      return { knowns: [...state.knowns, name] };
+    }),
+  setStuck: (stuck) => set({ stuck }),
   submit: () => {
     const { draft, status, created } = get();
     const question = draft.trim();
     if (question === "" || status === "generating") return;
+    const { knowns, stuck } = get();
     set({ status: "generating", startedAt: Date.now(), failure: null });
-    askNew(question).then(
+    askNew(question, { knowns, stuck }).then(
       (response) => {
         if (!isAskNew(response)) {
           const message =
@@ -52,6 +69,8 @@ export const useAskStore = create<AskState>()((set, get) => ({
         set({
           status: "idle",
           draft: "",
+          knowns: [],
+          stuck: "",
           failure: null,
           created: { id: response.id, seq: (created?.seq ?? 0) + 1 },
         });

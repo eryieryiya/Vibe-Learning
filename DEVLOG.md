@@ -528,3 +528,21 @@ data/
 |---|---|---|
 | 第 7、8 步提示卡底部越出视口，底部的「跳过 / 上一步 / 开始用」被裁掉 | 原因：`TourDialog` 量卡片高度的 effect 依赖 `[]`，只在 `TourSession` 首次挂载时跑一次；Radix `Portal` 晚一帧才把 `Content` 挂到 document.body，此时 `cardRef.current` 为 `null`，测量直接返回，`cardSize` 一直停在初始估计 380×240。按 240px 夹 `top` 时，真实 356px 的卡片底部就会掉出屏幕。改法：卡片节点改用回调 ref 存进 state（`const [cardEl, setCardEl] = useState<HTMLDivElement \| null>(null)`，`ref={setCardEl}`），测量 effect 依赖 `[cardEl]`，挂上后立即同步量一次并用 `ResizeObserver` 持续跟踪 | 1426×914：第 7 步 `12–345`、第 8 步 `546–902`（vh−12）；默认小窗口 426 高：8 步全部 `bottom ≤ 414`，每步「跳过 / 上一步 / 下一步 / 开始用」全部在视口内；点「开始用」后弹窗消失、写入 `vibe-tour-done=1`、回到起始页 |
 | 回归测试 | `TourDialog.test.tsx` 原用例把同尺寸 `rect`（200×100）套给所有元素，改为只给目标元素；新增用例模拟卡片真实高度 356px，断言 `top=400px` 且底边正好等于 `innerHeight−12` | `npm test` 12 files / 126 passed；`npm run typecheck` 通过；`npm run lint` 0/0；`npm run build` 通过（`assets/index-CTDA3WSi.js`） |
+
+
+---
+
+## 19. 2026-12-18 线上版改造：五条理念落地
+
+依据 `docs/PLAN-online-loop.md`，把「提问定位 / 闭卷重建 / 清晰反馈 / 讲出来 / 固定时段」落进 Go + React，并补上线上模式的最小账号层。
+
+| 项 | 改动 | 验证 |
+|---|---|---|
+| 提问前定位 | `POST /api/ask` 接受 `knowns`、`stuck`，`generate.RunWithExtra` 把背景带进提示词；`AskBox` 展开区可从概念卡多选「我已知道」并填「我最卡」 | 真实生成：`knowns ["光的色散"]`、`stuck` 落盘；系统提示词新增 `nextQuestions`，4 页话题返回 3 条「接着问」 |
+| 闭卷重建 | `POST /api/rebuild` 按页并行调用评分（参考=要点，上下文=正文），≤1 分写入疑点（source=rebuild）；`RebuildDialog` 逐页作答、结果可「回看第 N 页」 | 冒烟：2 页作答 → 2 页低分，合计 2/6，记录 `rebuilds`；疑点落盘 2 条 |
+| 每页 checkpoint | `POST /api/checkpoint` 评分并记 `checkpoints`；`POST /api/reteach` 按漏点复用 `rewriteDetails` 重写该页；`CheckpointPanel` 嵌入讲解区 | 真实评分 1 分→列出 3 条漏点、纠正 1 段；浏览器提交得到「2 分 · 部分」并出现「按漏点重讲这页」 |
+| 讲一遍 | `POST /api/lecture` 新提示词 `lecture_sys`（模型扮听众）；缺口最多 3 条写入疑点（source=lecture）；`LectureDialog` | 真实调用：2 个追问 + 3 个缺口，全部写入疑点 |
+| 自学时段 | `GET/POST /api/slots`（校验星期 0–6、HH:MM、10–120 分）；`GET /api/today`（下一时段/到期/前沿问题）；`GET /api/calendar.ics`（每周 RRULE）；设置页 `SlotSettings`、首页 `TodayCard` | 保存 2 个时段；today 返回 `next 周六 09:30` 与 `newQuestion`；ics 2 个 VEVENT |
+| 线上模式 | `VIBE_LEARNING_AUTH=1` 时：`/api/auth/{me,guest,register,login,logout}`、按 `uid` 的 Store 切换（`Routes` 分发 + 按需构建 mux）、游客 3 次/日、用户 20 次/日、`429`；`daemon.py` / `start.bat` 默认开；关闭时行为不变 | 冒烟：未登录 `/api/topics` 401；游客注册认领后 1 篇话题、额度 3→20；登录另一会话同用户可见、全新游客 0 篇；额度 0 时 `/api/ask` 立即 429；auth 关时 `/api/auth/me` → `auth:false` |
+| 举报/导入/PWA | `POST /api/feedback` 追加 `reports.jsonl`；`POST /api/import` 安全解压备份 zip；`manifest.webmanifest`、`sw.js`、图标 192/512/180；`index.html` theme-color 与 manifest；设置页 `AccountCard`、`ImportCard` | 反馈 200；375px 宽首页/话题/设置 `scrollWidth=375`；`window.__errs=[]` |
+| 回归 | 前端 typecheck、lint 0 error、vitest 12 文件 126 项、build（`index-H87VZ4CK.js`）；Go build/vet；`python selfcheck.py` 225 passed | 见运行日志 |

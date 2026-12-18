@@ -417,7 +417,7 @@ npm run build      # 类型检查 + vite build → web/dist
 **复盘。** 每篇带 3–4 道问机制的自测题。流程是：先自己答 → 看参考答案 → 自评
 （1 没想起来 / 2 有卡顿 / 3 顺畅）→ 系统排下次时间。
 
-排期是简化版 SM-2，按难度系数增长，间隔会变化：
+排期默认 FSRS-4.5（设置 `review.algorithm` 可切 SM-2）；SM-2 的规则如下：
 
 | 自评 | 下次间隔 |
 |---|---|
@@ -445,10 +445,39 @@ npm run build      # 类型检查 + vite build → web/dist
 ## 自检
 
 ```bash
-python selfcheck.py        # 140 项：结构修复、请求闸门、HTTP 层、重试、前端脚本、笔记与复盘
+python selfcheck.py        # 225 项：结构修复、请求闸门、HTTP 层、重试、前端脚本、笔记与复盘
 python server.py           # 再用浏览器翻一遍所有页，看有没有压框
 ```
 
 自检会自己起一个临时服务打接口（第 6 组），**不需要**先启动 8770 上的实例。全部项都是纯逻辑与本地断言，
 `call_pi` 被替换成假函数（第 7/10/11 组），2 秒跑完、不花额度——所以「自检全绿」不代表能生成：
 模型通道（node + pi + `OPENCODE_API_KEY`）永远要另外实测一次真实提问。
+
+
+## 五条学习理念（2026-12-18 起）
+
+产品围绕五条理念组织，每条都有对应的接口与界面入口：
+
+| 理念 | 做法 | 接口 / 落盘 |
+|---|---|---|
+| 问题开始，不是一门课 | 提问框可填「我已知道什么」（概念卡多选）与「我最卡哪一步」，带进提示词；学完给 1–3 个「接着问」 | `POST /api/ask {knowns, stuck}` → 记录 `knowns` / `stuck`；`spec.nextQuestions` |
+| 重新构建比回忆更好 | 讲解区「重建」：合上讲义逐页写主干与要点，模型按页评分并列出漏点 | `POST /api/rebuild` → 记录 `rebuilds` |
+| 专注练习需要清晰反馈 | 每页正文下方「随堂检验」：写一句话即得分数、漏点、纠正；低分可「按漏点重讲这页」 | `POST /api/checkpoint`、`POST /api/reteach` → `checkpoints` |
+| 公开讲出来，会暴露所有问题 | 「讲一遍」：写一段讲解，模型扮外行听众追问并对照结构报缺口；缺口自动记成疑点 | `POST /api/lecture` → `lectures`；疑点来源 `rebuild` / `lecture` |
+| 给自学留下固定的时间和内容 | 「设置 → 自学时段」配置每周时段；首页「今天」卡显示下一时段、到期话题、一个前沿问题；可订阅日历 | `GET/POST /api/slots`、`GET /api/today`、`GET /api/calendar.ics` |
+
+另有 `POST /api/feedback`（页面「报告问题」）落盘到 `data/reports.jsonl`，`POST /api/import`（设置页「导入本地数据」）导入备份 zip。
+
+## 线上模式：账号与游客
+
+默认（本地单用户）关闭账号；`daemon.py` 与 `start.bat` 会带 `VIBE_LEARNING_AUTH=1` 启动，即线上模式：
+
+- 数据按账号隔离：`data/users.json`、`data/sessions.json`、`data/u/<uid>/{topics,concepts,courses,notes,backups,trash}`、`data/usage.json`。
+- 未登录访问 `/api/*` 返回 401；`POST /api/auth/guest` 一键游客，`POST /api/auth/register {email,password}` 认领游客记录，`POST /api/auth/login`、`POST /api/auth/logout`，`GET /api/auth/me`。
+- 每日生成额度：游客 3 次、注册用户 20 次（可用 `VIBE_LEARNING_GUEST_QUOTA` / `VIBE_LEARNING_USER_QUOTA` 覆盖）；超限 `429`。
+- 想回到旧的本地模式：启动时设 `VIBE_LEARNING_AUTH=0`（自检与对拍默认走这条路）。
+- 旧页面 `/legacy` 只支持本地模式。
+
+## 移动端与 PWA
+
+`web/public/manifest.webmanifest` + `web/public/sw.js`（只缓存静态外壳，不缓存接口）；窄屏下列与栏自动堆叠，375px 宽无横向滚动。

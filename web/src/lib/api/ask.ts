@@ -18,9 +18,22 @@ export function ask(body: AskRequest, options?: RequestOptions): Promise<AskResp
   return apiPost<AskResponse>("/api/ask", body, options);
 }
 
+/** 提问前定位：我已知道什么 / 我最卡哪一步（都可选） */
+export interface AskExtras {
+  knowns?: string[];
+  stuck?: string;
+}
+
 /** 「画新的」：永远开新话题 */
-export function askNew(question: string, options?: RequestOptions): Promise<AskResponse> {
-  return ask({ question, mode: "new" }, options);
+export function askNew(
+  question: string,
+  extra?: AskExtras,
+  options?: RequestOptions,
+): Promise<AskResponse> {
+  const body: AskRequest & AskExtras = { question, mode: "new" };
+  if (extra?.knowns && extra.knowns.length > 0) body.knowns = extra.knowns;
+  if (extra?.stuck && extra.stuck.trim() !== "") body.stuck = extra.stuck.trim();
+  return ask(body, options);
 }
 
 /**
