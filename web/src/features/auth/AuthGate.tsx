@@ -73,7 +73,7 @@ function LoginScreen({ onReady }: { onReady: () => void }) {
   const [busy, setBusy] = useState<"guest" | "login" | "register" | null>(null);
   const [error, setError] = useState("");
 
-  const finish = (user: { id: string; email: string; guest: boolean } | undefined, quota?: { used: number; limit: number }) => {
+  const finish = (user: { id: string; email: string; guest: boolean; admin?: boolean } | undefined, quota?: { used: number; limit: number }) => {
     if (!user) return;
     setUser(user, quota ?? null);
     onReady();

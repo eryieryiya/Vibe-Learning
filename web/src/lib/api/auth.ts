@@ -4,6 +4,8 @@ export interface AuthUser {
   id: string;
   email: string;
   guest: boolean;
+  admin?: boolean;
+  disabled?: boolean;
 }
 
 export interface Quota {

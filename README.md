@@ -481,3 +481,23 @@ python server.py           # 再用浏览器翻一遍所有页，看有没有压
 ## 移动端与 PWA
 
 `web/public/manifest.webmanifest` + `web/public/sw.js`（只缓存静态外壳，不缓存接口）；窄屏下列与栏自动堆叠，375px 宽无横向滚动。
+
+
+## 管理员与后台
+
+管理员**不走公开注册**（避免任何人注册后拿到后台权限），由命令行或环境变量创建：
+
+```bash
+# 方式一：交互输入邮箱与口令（口令不回显）
+python tools/admin.py create
+# 方式二：环境变量 + 可执行文件（重置/创建管理员并踢掉旧会话）
+VIBE_LEARNING_ADMIN_EMAIL=admin@example.com VIBE_LEARNING_ADMIN_PASSWORD='你的口令' bin/vibe-learning.exe -create-admin
+python tools/admin.py list                 # 查看账号与角色
+python tools/admin.py reset-password a@b.c # 重设口令（再重启服务）
+```
+
+- 服务启动时若同时设置了 `VIBE_LEARNING_ADMIN_EMAIL` 与 `VIBE_LEARNING_ADMIN_PASSWORD`：已存在只提升为管理员，不存在才创建（不改已有口令）。直接改 `data/users.json` 后需要重启服务（账号在内存里有缓存）。
+- 管理员登录后顶栏出现「管理」，打开 `/admin`：**概览**（账号/注册/游客/管理员/停用、话题数、今日生成、举报数、7 日用量）、**账号**（搜索、停用/启用、设/取消管理员、删除）、**举报**（`data/reports.jsonl`）、**用量**（14 天）、**审计**（`data/admin-audit.jsonl`）。
+- 接口：`GET /api/admin/{overview,users,reports,usage,audit}`、`POST /api/admin/users {id, action: disable|enable|promote|demote|delete}`；账号模式关闭时返回 403，非管理员返回 403。
+- 保护：不能停用、降级或删除自己；至少保留一名启用中的管理员；停用后其已有会话立即失效；删除账号会连 `data/u/<id>/` 一起删；每个写操作写审计日志。
+- 口令哈希升级为 PBKDF2-HMAC-SHA256（12 万次，`pbkdf2$120000$hex`），旧哈希仍能校验。

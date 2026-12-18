@@ -28,14 +28,15 @@ type Server struct {
 	auth     *authStore
 }
 
-func authEnvOn() bool {
+// AuthEnvOn 供 main 判断是否账号模式。
+func AuthEnvOn() bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv("VIBE_LEARNING_AUTH")))
 	return v == "1" || v == "true" || v == "on" || v == "yes"
 }
 
 func New(st *store.Store, version, model string) *Server {
 	s := &Server{Store: st, Version: version, Model: model, StartedAt: time.Now()}
-	s.AuthOn = authEnvOn()
+	s.AuthOn = AuthEnvOn()
 	s.baseRoot = st.Root
 	if s.AuthOn {
 		s.auth = newAuthStore(st.Root)
@@ -154,6 +155,12 @@ func (s *Server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/calendar.ics", s.calendarICS)
 	mux.HandleFunc("/api/feedback", s.feedback)
 	mux.HandleFunc("/api/import", s.importData)
+	// 后台管理（需要管理员；账号模式关闭时 403）
+	mux.HandleFunc("/api/admin/overview", s.adminOverview)
+	mux.HandleFunc("/api/admin/users", s.adminUsers)
+	mux.HandleFunc("/api/admin/reports", s.adminReports)
+	mux.HandleFunc("/api/admin/audit", s.adminAudit)
+	mux.HandleFunc("/api/admin/usage", s.adminUsage)
 	mux.Handle("/", s.staticHandler())
 }
 

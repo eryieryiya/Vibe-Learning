@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -28,6 +29,8 @@ type authUser struct {
 	Salt      string  `json:"salt"`
 	Hash      string  `json:"hash"`
 	Guest     bool    `json:"guest"`
+	Admin     bool    `json:"admin"`
+	Disabled  bool    `json:"disabled"`
 	CreatedAt float64 `json:"createdAt"`
 }
 
@@ -99,8 +102,44 @@ func randBytes(n int) []byte {
 
 func hexRand(n int) string { return hex.EncodeToString(randBytes(n)) }
 
-// pbkdf2 风格的慢哈希：用 HMAC-SHA256 迭代，避免明文口令入库（stdlib 无 bcrypt）。
+// pbkdf2SHA256：标准 PBKDF2-HMAC-SHA256（stdlib 没带，手写 30 行）。
+func pbkdf2SHA256(password, salt []byte, iter, keyLen int) []byte {
+	prf := hmac.New(sha256.New, password)
+	hashLen := prf.Size()
+	blocks := (keyLen + hashLen - 1) / hashLen
+	dk := make([]byte, 0, blocks*hashLen)
+	var buf [4]byte
+	for block := 1; block <= blocks; block++ {
+		prf.Reset()
+		prf.Write(salt)
+		buf[0], buf[1], buf[2], buf[3] = byte(block>>24), byte(block>>16), byte(block>>8), byte(block)
+		prf.Write(buf[:])
+		u := prf.Sum(nil)
+		t := make([]byte, len(u))
+		copy(t, u)
+		for i := 1; i < iter; i++ {
+			prf.Reset()
+			prf.Write(u)
+			u = prf.Sum(u[:0])
+			for j := range t {
+				t[j] ^= u[j]
+			}
+		}
+		dk = append(dk, t...)
+	}
+	return dk[:keyLen]
+}
+
+const pbkdf2Iter = 120000
+
+// hashPassword：PBKDF2-HMAC-SHA256（12 万次），格式 "pbkdf2$迭代$hex"。
 func hashPassword(pass, salt string) string {
+	dk := pbkdf2SHA256([]byte(pass), []byte(salt), pbkdf2Iter, 32)
+	return fmt.Sprintf("pbkdf2$%d$%s", pbkdf2Iter, hex.EncodeToString(dk))
+}
+
+// legacyHash：旧版交替密钥的 HMAC 迭代（5000 次），只用于兼容老记录。
+func legacyHash(pass, salt string) string {
 	mac := hmac.New(sha256.New, []byte(pass))
 	mac.Write([]byte(salt))
 	u := mac.Sum(nil)
@@ -110,6 +149,26 @@ func hashPassword(pass, salt string) string {
 		u = mac.Sum(nil)
 	}
 	return hex.EncodeToString(u)
+}
+
+// verifyPassword：支持新格式与旧格式，常量时间比较。
+func verifyPassword(pass, salt, stored string) bool {
+	if strings.HasPrefix(stored, "pbkdf2$") {
+		parts := strings.Split(stored, "$")
+		if len(parts) == 3 {
+			iter, err := strconv.Atoi(parts[1])
+			if err == nil && iter > 0 {
+				dk := pbkdf2SHA256([]byte(pass), []byte(salt), iter, 32)
+				return subtle.ConstantTimeCompare([]byte(hex.EncodeToString(dk)), []byte(parts[2])) == 1
+			}
+		}
+		return false
+	}
+	if stored == "" {
+		return false
+	}
+	got := legacyHash(pass, salt)
+	return subtle.ConstantTimeCompare([]byte(got), []byte(stored)) == 1
 }
 
 func normalizeEmail(e string) string { return strings.ToLower(strings.TrimSpace(e)) }
@@ -178,8 +237,10 @@ func (a *authStore) login(email, pass string) (string, string, string) {
 	if u == nil {
 		return "", "", "邮箱或口令不对"
 	}
-	got := hashPassword(pass, u.Salt)
-	if subtle.ConstantTimeCompare([]byte(got), []byte(u.Hash)) != 1 {
+	if u.Disabled {
+		return "", "", "账号已停用，请联系管理员"
+	}
+	if !verifyPassword(pass, u.Salt, u.Hash) {
 		return "", "", "邮箱或口令不对"
 	}
 	sid := a.newSessionLocked(uid)
@@ -198,7 +259,8 @@ func (a *authStore) userBySID(sid string) (uid string, ok bool) {
 		delete(a.sessions, sid)
 		return "", false
 	}
-	if _, exists := a.users[s.UID]; !exists {
+	u, exists := a.users[s.UID]
+	if !exists || u.Disabled {
 		return "", false
 	}
 	return s.UID, true
@@ -220,7 +282,7 @@ func (a *authStore) userInfo(uid string) map[string]any {
 	if u == nil {
 		return nil
 	}
-	return map[string]any{"id": u.ID, "email": u.Email, "guest": u.Guest}
+	return map[string]any{"id": u.ID, "email": u.Email, "guest": u.Guest, "admin": u.Admin, "disabled": u.Disabled}
 }
 
 func (a *authStore) isGuest(uid string) bool {
@@ -228,6 +290,54 @@ func (a *authStore) isGuest(uid string) bool {
 	defer a.mu.Unlock()
 	u := a.users[uid]
 	return u == nil || u.Guest
+}
+
+func (a *authStore) isAdmin(uid string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	u := a.users[uid]
+	return u != nil && u.Admin && !u.Disabled
+}
+
+// BootstrapAdmin：创建或提升管理员（引导首个管理员用，不在公开注册里出现）。
+// resetExisting=true 时同时重设该邮箱的口令（CLI -create-admin 用），并踢掉旧会话。
+func BootstrapAdmin(root, email, pass string, resetExisting bool) (map[string]any, error) {
+	e := normalizeEmail(email)
+	if !validEmail(e) {
+		return nil, errors.New("邮箱格式不对")
+	}
+	if len(pass) < 8 || len(pass) > 72 {
+		return nil, errors.New("管理员口令需要 8–72 位")
+	}
+	a := newAuthStore(root)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := float64(time.Now().Unix())
+	if uid, ok := a.emails[e]; ok {
+		u := a.users[uid]
+		if u == nil {
+			return nil, errors.New("账号记录损坏")
+		}
+		u.Admin, u.Disabled, u.Guest = true, false, false
+		if resetExisting {
+			u.Salt = hexRand(12)
+			u.Hash = hashPassword(pass, u.Salt)
+			for sid, s := range a.sessions {
+				if s.UID == uid {
+					delete(a.sessions, sid)
+				}
+			}
+		}
+		a.saveLocked()
+		return map[string]any{"ok": true, "id": uid, "email": e, "admin": true, "created": false, "passwordReset": resetExisting}, nil
+	}
+	uid := "u" + hexRand(6)
+	salt := hexRand(12)
+	a.users[uid] = &authUser{ID: uid, Email: e, Salt: salt, Hash: hashPassword(pass, salt),
+		Admin: true, CreatedAt: now}
+	a.emails[e] = uid
+	a.saveLocked()
+	return map[string]any{"ok": true, "id": uid, "email": e, "admin": true, "created": true}, nil
 }
 
 // ---- 用量与配额 ----
@@ -283,6 +393,26 @@ func (u *usageStore) inc(uid string) int {
 		_ = os.Rename(tmp, filepath.Join(u.root, "usage.json"))
 	}
 	return u.entries[day][uid]
+}
+
+// daily：最近 days 天的生成计数（含活跃用户数）。
+func (u *usageStore) daily(days int) []map[string]any {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	out := make([]map[string]any, 0, days)
+	now := time.Now()
+	for i := days - 1; i >= 0; i-- {
+		day := now.AddDate(0, 0, -i).Format("2006-01-02")
+		total, active := 0, 0
+		for _, n := range u.entries[day] {
+			total += n
+			if n > 0 {
+				active++
+			}
+		}
+		out = append(out, map[string]any{"day": day, "total": total, "active": active})
+	}
+	return out
 }
 
 // ---- 请求侧 ----

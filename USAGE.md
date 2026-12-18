@@ -427,3 +427,11 @@ npm run lint
 4. **讲给别人听**：工具栏「讲一遍」写一段话，模型扮听众追问并指出没讲到的缺口（自动记疑点）。
 5. **定下每周时段**：设置 → 自学时段（星期/时间/分钟）；首页「今天」卡按下一时段列出到期复习与一个前沿问题；可复制 `/api/calendar.ics` 订阅日历。
 6. **线上登录**：游客 3 次/天，注册 20 次/天；设置页可以把游客认领成邮箱账号，并导入本地备份 zip。
+
+
+## 管理员与后台管理
+
+1. **建管理员**（项目根目录）：`python tools/admin.py create`，输入邮箱与口令（不回显）；随后重启服务：`python daemon.py --stop` 再 `python daemon.py`。也可以 `VIBE_LEARNING_ADMIN_EMAIL=... VIBE_LEARNING_ADMIN_PASSWORD=... bin/vibe-learning.exe -create-admin`。
+2. **进后台**：用该邮箱登录，顶栏多出「管理」；进去后五个分区：概览 / 账号 / 举报 / 用量 / 审计。
+3. **常用操作**：账号区搜索邮箱或编号；停用会立刻踢掉对方会话；设/取消管理员、删除账号（连数据）都要二次确认；不能动自己与最后一名管理员。
+4. **忘记口令**：`python tools/admin.py reset-password <邮箱>`（交互输入新口令），再重启服务。`python tools/admin.py list` 可看全部账号。

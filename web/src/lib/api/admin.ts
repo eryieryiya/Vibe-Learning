@@ -1,0 +1,88 @@
+import { apiGet, apiPost, type RequestOptions } from "./client";
+
+/** 后台管理接口：仅管理员（账号模式下）可用 */
+
+export interface AdminOverview {
+  ok: boolean;
+  version: string;
+  model: string;
+  uptimeSec: number;
+  users: { total: number; guests: number; registered: number; admins: number; disabled: number };
+  topics: number;
+  reports: number;
+  today: { generations: number; activeUsers: number };
+  usage7: Array<{ day: string; total: number; active: number }>;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  guest: boolean;
+  admin: boolean;
+  disabled: boolean;
+  createdAt: number;
+  topics: number;
+  usageToday: number;
+}
+
+export interface AdminUsersResponse {
+  ok: boolean;
+  users: AdminUser[];
+  total: number;
+  self: string;
+}
+
+export type AdminUserAction = "disable" | "enable" | "promote" | "demote" | "delete";
+
+export interface AdminReport {
+  at?: number;
+  uid?: string;
+  kind?: string;
+  topicId?: string;
+  page?: number;
+  reason?: string;
+  detail?: string;
+}
+
+export interface AdminAuditEntry {
+  at?: number;
+  admin?: string;
+  action?: string;
+  target?: string;
+  detail?: string;
+}
+
+export interface AdminUsageDay {
+  day: string;
+  total: number;
+  active: number;
+}
+
+export function getAdminOverview(options?: RequestOptions): Promise<AdminOverview> {
+  return apiGet<AdminOverview>("/api/admin/overview", options);
+}
+
+export function listAdminUsers(q: string, options?: RequestOptions): Promise<AdminUsersResponse> {
+  const query = q.trim() === "" ? undefined : { q: q.trim() };
+  return apiGet<AdminUsersResponse>("/api/admin/users", { ...options, query });
+}
+
+export function adminUserAction(
+  id: string,
+  action: AdminUserAction,
+  options?: RequestOptions,
+): Promise<{ ok: boolean; action?: string; message?: string }> {
+  return apiPost("/api/admin/users", { id, action }, options);
+}
+
+export function getAdminReports(options?: RequestOptions): Promise<{ ok: boolean; reports: AdminReport[] }> {
+  return apiGet("/api/admin/reports", options);
+}
+
+export function getAdminUsage(options?: RequestOptions): Promise<{ ok: boolean; days: AdminUsageDay[] }> {
+  return apiGet("/api/admin/usage", { ...options, query: { days: 14 } });
+}
+
+export function getAdminAudit(options?: RequestOptions): Promise<{ ok: boolean; entries: AdminAuditEntry[] }> {
+  return apiGet("/api/admin/audit", options);
+}

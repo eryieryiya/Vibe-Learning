@@ -12,6 +12,7 @@ import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui";
 import { NAV_ITEMS } from "./nav-items";
+import { useAuthStore } from "@/stores/auth";
 
 function navClass(isActive: boolean): string {
   return cn(
@@ -24,6 +25,9 @@ export function TopBar() {
   const { resolved, toggleTheme } = useTheme();
   const setCommandOpen = useUIStore((state) => state.setCommandOpen);
   const setTourOpen = useUIStore((state) => state.setTourOpen);
+  const admin = useAuthStore((state) => Boolean(state.user?.admin));
+  // 管理入口只对管理员显示；真正的权限检查在服务端 /api/admin/*
+  const navItems = admin ? [...NAV_ITEMS, { to: "/admin", label: "管理", end: false }] : NAV_ITEMS;
 
   return (
     <header className="sticky top-0 z-40 flex h-topbar shrink-0 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur">
@@ -60,7 +64,7 @@ export function TopBar() {
 
       <div className="flex items-center gap-1">
         <nav aria-label="主导航" className="hidden items-center gap-1 lg:flex">
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => navClass(isActive)}>
               {item.label}
             </NavLink>
@@ -74,7 +78,7 @@ export function TopBar() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <DropdownMenuItem key={item.to} asChild>
                 <NavLink to={item.to} end={item.end}>
                   {item.label}

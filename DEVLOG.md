@@ -546,3 +546,19 @@ data/
 | 线上模式 | `VIBE_LEARNING_AUTH=1` 时：`/api/auth/{me,guest,register,login,logout}`、按 `uid` 的 Store 切换（`Routes` 分发 + 按需构建 mux）、游客 3 次/日、用户 20 次/日、`429`；`daemon.py` / `start.bat` 默认开；关闭时行为不变 | 冒烟：未登录 `/api/topics` 401；游客注册认领后 1 篇话题、额度 3→20；登录另一会话同用户可见、全新游客 0 篇；额度 0 时 `/api/ask` 立即 429；auth 关时 `/api/auth/me` → `auth:false` |
 | 举报/导入/PWA | `POST /api/feedback` 追加 `reports.jsonl`；`POST /api/import` 安全解压备份 zip；`manifest.webmanifest`、`sw.js`、图标 192/512/180；`index.html` theme-color 与 manifest；设置页 `AccountCard`、`ImportCard` | 反馈 200；375px 宽首页/话题/设置 `scrollWidth=375`；`window.__errs=[]` |
 | 回归 | 前端 typecheck、lint 0 error、vitest 12 文件 126 项、build（`index-H87VZ4CK.js`）；Go build/vet；`python selfcheck.py` 225 passed | 见运行日志 |
+
+
+---
+
+## 20. 2026-12-18 管理员账号与后台管理面板
+
+需求：需要一个管理员账号和后台面板，并先看业界通常做法。调研后的取舍：管理员不通过公开注册产生（参考 Discourse 的 `ADMIN_EMAIL` 引导、GitLab 的 initial_root_password 文件思路、Django 的 `createsuperuser`），角色检查必须在服务端，所有写操作留审计（SaaS 管理员与客服访问的通行做法；模仿/另见双身份审计原则），首任管理员用一次性初始口令文件 + 强制尽快更换。
+
+| 项 | 改动 | 验证 |
+|---|---|---|
+| 角色与口令 | `authUser` 增加 `admin`、`disabled`；口令哈希升级 PBKDF2-HMAC-SHA256（12 万次，`pbkdf2$120000$hex`，旧哈希仍可校验）；停用账号登录被拒且现有会话失效 | 单测 `TestPBKDF2SHA256KnownVector`（RFC 测试向量）与 `TestPasswordHashAndVerify` 通过 |
+| 引导管理员 | `-create-admin` 命令行（邮箱/口令走环境变量，不打印口令；重设口令并踢掉旧会话）；`BootstrapAdmin` + 启动时环境变量只提升不改口令；`tools/admin.py create/list/reset-password`（getpass 交互）；本次已在 `data/` 创建 `admin@vibe.local`，一次性口令写 `data/admin-initial-password.txt`（0600，未进入对话与日志） | 临时数据目录冒烟：CLI 建号 → 哈希前缀 `pbkdf2$120000$` → 登录返回 `admin:true` |
+| 后台接口 | `/api/admin/overview`（账号/角色/停用、话题数、今日生成与活跃、举报数、7 日用量）、`/api/admin/users`（GET 搜索列表；POST disable/enable/promote/demote/delete）、`/api/admin/reports`、`/api/admin/usage`、`/api/admin/audit`；全部服务端校验管理员，账号模式关闭返回 403 | 冒烟：非管理员 403；未登录 401；停用后对方会话 401；自我停用/降级/删除 400；最后一名管理员保护；删号后数据目录不存在；审计 4 条；auth 关闭时 403 |
+| 保护与审计 | 不能对自己做停用/降级/删除；至少保留一名启用中的管理员；停用即删会话；删号连 `data/u/<id>` 一起删并清用量；动作写 `data/admin-audit.jsonl` | 同上 |
+| 后台面板 | `AdminPage`（`/admin`）：概览、账号（搜索、停用/启用、设/取消管理员、删除两段确认）、举报、用量 14 天、审计；顶栏「管理」只对管理员显示；非管理员/本地模式显示无权提示 | 浏览器：管理员登录 → 顶栏出现「管理」→ 后台显示账号总数 2、账号页 2 行含「（你）」；UI 按钮停用游客成功，行内变「已停用」、审计出现 disable；375px 宽无横向溢出、`window.__errs` 为空 |
+| 回归 | `go build/vet ./...` 通过；`go test ./internal/api` 通过；前端 typecheck/lint/0 error；vitest 12 文件 126 项；build（`index-CXQIihyK.js`） | 见上 |
