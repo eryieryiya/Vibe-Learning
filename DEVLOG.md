@@ -604,3 +604,14 @@ data/
 | Agent 应用 | `POST /api/agent/plan`：模型 JSON 决定工具（due_list / topic_list / stats / search，全部只读），Go 执行回填，最多 4 次工具、5 轮；返回 answer + steps + elapsedMs；首页「学习顾问」卡片展示建议与工具轨迹 | 本地账号模式实测：11 秒、调用 due_list → topic_list → stats，输出中文排程建议；`docs/AGENT.md` |
 | CI/CD | `release.yml`（tag v*：构建 linux/amd64 静态二进制 + 前端 → tar.gz + sha256 → GitHub Release；另构建并推送 ghcr.io 镜像）；`uptime.yml`（每 30 分钟探 `/healthz`）；`docs/CICD.md`；服务器 `deploy.sh` + `vibe-deploy.service/timer`（拉取式 CD，校验、替换、健康检查、失败回滚）+ `vibe-backup.service/timer`（每日 03:17） | 定时器已启用；tag v0.5.0 触发 release 后由服务器自动拉取验证（见下一节） |
 | 版本 | `/healthz` version 0.5-go | — |
+
+
+---
+
+## 24. 2026-12-21 线上验证与 v0.5.1
+
+| 项 | 结果 |
+|---|---|
+| v0.5.0 → 服务器 | 服务器到 GitHub 下载被 300 秒超时截断（3.9/9.5 MB）；改为本地构建离线包上传后执行 `VIBE_TARBALL=... VIBE_TAG=v0.5.0 deploy.sh`，成功：`VERSION=v0.5.0`、`/healthz` version `0.5-go`、`seed/topics` 两篇、`data/vibe.db` 已建、原账号数据保留 |
+| 线上功能 | 新游客 `uf3e4d309802c` 创建即得到两篇示例（飞机为什么能飞、天空为什么是蓝色的）；`/api/agent/plan` 10.4 秒返回，调用 `due_list → topic_list → stats`；管理员 `/api/admin/db`：SQLite 3.46.0、schema v1、事件 1 条（agent） |
+| v0.5.1 Release | 修复 GHCR 镜像名为小写；`release` workflow（assets + docker）成功；服务器 `vibe-deploy.timer` 自动拉取进行中（断点续传版 `deploy.sh`，超时 25 分钟） |

@@ -62,6 +62,17 @@ ssh aliyun-swas 'cat /opt/vibe-learning/VERSION; systemctl status vibe-deploy.ti
 - 发布回滚：在服务器上 `cp /opt/vibe-learning/vibe-learning.prev /opt/vibe-learning/vibe-learning && systemctl restart vibe-learning`（升级时保留的上一版二进制）。
 - 配置回滚：`data/` 从每日备份解包。
 
+## 大陆网络下的发布下载
+
+实测服务器到 GitHub Release 下载约 10–20 KB/s，9.5 MB 的包需要十几分钟。因此 `deploy.sh` 已加 `--retry/--retry-all-errors/-C -` 断点续传与 25 分钟超时，`vibe-deploy.service` 的 `TimeoutStartSec=1800`。
+
+紧急或首次上线时用离线包（不访问 GitHub）：
+
+```bash
+# 本地下载或构建后上传到服务器 /tmp/vibe-rel.tar.gz，然后在服务器上：
+VIBE_TARBALL=/tmp/vibe-rel.tar.gz VIBE_TAG=v0.5.1 bash /opt/vibe-learning/deploy.sh
+```
+
 ## 本地等价的检查
 
 ```bash
