@@ -364,6 +364,16 @@ func getUsage(root string) *usageStore {
 
 func todayKey() string { return time.Now().Format("2006-01-02") }
 
+func (u *usageStore) todayTotal() int {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	total := 0
+	for _, n := range u.entries[todayKey()] {
+		total += n
+	}
+	return total
+}
+
 func (u *usageStore) used(uid string) int {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -476,6 +486,18 @@ func (s *Server) quotaCheck(w http.ResponseWriter, r *http.Request) bool {
 			"message": fmt.Sprintf("今天的生成次数用完了（%d/%d）。注册后每天 %d 次。", used, limit, userDailyQuota)})
 		return false
 	}
+	if g := s.genPerIP(); g > 0 {
+		if _, gens := getIPStore(s.baseRoot).get(s.clientIP(r)); gens >= g {
+			writeJSON(w, 429, map[string]any{"error": "ip_limit", "limit": g,
+				"message": "这台设备今天的生成次数用完了，请明天再试或注册账号。"})
+			return false
+		}
+	}
+	if capN := s.dailyCap(); capN > 0 && getUsage(s.baseRoot).todayTotal() >= capN {
+		writeJSON(w, 429, map[string]any{"error": "global_limit", "limit": capN,
+			"message": "今天全站生成额度已经用完，明天再来。"})
+		return false
+	}
 	return true
 }
 
@@ -485,6 +507,7 @@ func (s *Server) quotaNote(r *http.Request) {
 	}
 	if uid := s.uidOf(r); uid != "" {
 		getUsage(s.baseRoot).inc(uid)
+		getIPStore(s.baseRoot).addGen(s.clientIP(r))
 	}
 }
 
@@ -521,7 +544,17 @@ func (s *Server) authHandler(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 405, map[string]any{"error": "POST only"})
 			return
 		}
+		if lim := s.guestPerIP(); lim > 0 {
+			if guests, _ := getIPStore(s.baseRoot).get(s.clientIP(r)); guests >= lim {
+				writeJSON(w, 429, map[string]any{"error": "ip_limit", "limit": lim,
+					"message": "这台设备今天创建游客的次数用完了，请明天再来或直接注册。"})
+				return
+			}
+		}
 		uid, sid := s.auth.createGuest()
+		if s.guestPerIP() > 0 {
+			getIPStore(s.baseRoot).addGuest(s.clientIP(r))
+		}
 		setSID(w, sid)
 		writeJSON(w, 200, map[string]any{"ok": true, "user": s.auth.userInfo(uid),
 			"quota": map[string]any{"used": 0, "limit": s.quotaLimit(uid)}})

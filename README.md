@@ -1,9 +1,33 @@
 # Vibe-Learning
 
-问一句，AI 边讲边画一张图。
+**问一句，AI 边讲边画；读完闭卷重建，再讲给别人听。**
 
-本机运行，模型走 OpenAI 兼容接口（opencode-go 通道），不依赖 Claude Code、不联网渲染、不上传任何数据。
-后端是 Go（`bin/vibe-learning.exe`，源码在 `go/`）；`daemon.py` 仍负责守护、每日复检与到期提醒。
+[![ci](https://github.com/eryieryiya/Vibe-Learning/actions/workflows/ci.yml/badge.svg)](https://github.com/eryieryiya/Vibe-Learning/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+<!-- 部署后在这里放：在线演示 https://你的域名 -->
+
+可自托管的 AI 学习工作台：把一个具体问题变成一张**逐页长出来的结构图**和逐页讲解，然后让你**闭卷重建**、**讲给外行听**，把缺口记成疑点，按你定好的每周时段回来看。
+
+| | |
+|---|---|
+| 讲解 | 模型只产出结构（节点、连线、分页），坐标与排版由本地代码计算；第 k 页只显示讲到的那部分，图随讲解生长 |
+| 记得住 | 每页随堂检验、闭卷重建（逐页评分列漏点）、讲一遍（模型扮听众追问并报缺口）；缺口自动变成疑点 |
+| 可上线 | Go 后端 + React 19 前端；游客与邮箱账号、按账号隔离数据、每日额度、IP 限速与全站上限、管理后台与审计、PWA |
+| 数据归你 | 本机 JSON + Markdown，导出、备份、导入；单个 Go 二进制，`docker compose up -d --build` 一键部署 |
+
+规模：Go 约 9.5k 行、前端约 19.5k 行 TS/TSX；`/api` 接口 60+；vitest 126 项、Go 单元测试、Python 回退回归 225 项与双栈对拍。
+
+## 架构
+
+```
+React 19 SPA (web/) ── /api ──▶ Caddy (HTTPS) ──▶ Go :8770 ──▶ OpenAI 兼容模型（生成 / 评分 / critic）
+                                                   │
+             data/u/<uid>/{topics,concepts,courses,notes,...}   ← 每个账号一份
+             data/{users,sessions,usage,ipusage}.json           ← 账号、会话、额度、IP 限速
+```
+
+部署（HTTPS、备份、管理员、限流）见 [docs/DEPLOY.md](docs/DEPLOY.md)；本机开发与运行见下。
 
 ## 跑起来
 

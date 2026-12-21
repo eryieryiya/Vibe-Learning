@@ -51,6 +51,11 @@ def log(msg):
         pass
 
 
+def auth_on():
+    """账号模式下多用户接口需要会话，守护进程的全局定时任务（周报、提醒、复检）无从调用。"""
+    return os.environ.get("VIBE_LEARNING_AUTH", "1").strip().lower() not in ("0", "false", "off", "")
+
+
 def port_open(host=HOST, port=PORT, timeout=0.6):
     s = socket.socket()
     s.settimeout(timeout)
@@ -180,6 +185,8 @@ class Supervisor:
 
     def daily_sweep(self):
         """每天 03:00 之后跑一次；启动时若超过 24 小时没跑也补一次。"""
+        if auth_on():
+            return
         if time.time() - self.started_at < 120:      # 启动后两分钟内不抢跑
             return
         now = datetime.now()
@@ -210,6 +217,8 @@ class Supervisor:
 
     def weekly_organize(self):
         """每周日 04:00 之后跑一次概念整理；失败下一轮再试。"""
+        if auth_on():
+            return
         now = datetime.now()
         if now.weekday() != 6 or now.hour < 4:
             return
@@ -233,6 +242,8 @@ class Supervisor:
 
     def daily_remind(self):
         """到点提醒今天该复习什么。时间与周几都由设置里的 plan 决定。"""
+        if auth_on():
+            return
         try:
             st = http_get("/api/plan", timeout=5).get("plan") or {}
         except Exception:
@@ -270,6 +281,8 @@ class Supervisor:
 
     def weekly_report_job(self):
         """每周一 08:00 生成周报并弹通知。"""
+        if auth_on():
+            return
         now = datetime.now()
         if now.weekday() != 0 or now.hour < 8:
             return
@@ -294,6 +307,8 @@ class Supervisor:
 
     def daily_doubts(self):
         """每天 03:40 之后自动核查未决疑点，最多 3 条。"""
+        if auth_on():
+            return
         now = datetime.now()
         if now.hour < 3 or (now.hour == 3 and now.minute < 40):
             return

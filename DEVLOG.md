@@ -562,3 +562,15 @@ data/
 | 保护与审计 | 不能对自己做停用/降级/删除；至少保留一名启用中的管理员；停用即删会话；删号连 `data/u/<id>` 一起删并清用量；动作写 `data/admin-audit.jsonl` | 同上 |
 | 后台面板 | `AdminPage`（`/admin`）：概览、账号（搜索、停用/启用、设/取消管理员、删除两段确认）、举报、用量 14 天、审计；顶栏「管理」只对管理员显示；非管理员/本地模式显示无权提示 | 浏览器：管理员登录 → 顶栏出现「管理」→ 后台显示账号总数 2、账号页 2 行含「（你）」；UI 按钮停用游客成功，行内变「已停用」、审计出现 disable；375px 宽无横向溢出、`window.__errs` 为空 |
 | 回归 | `go build/vet ./...` 通过；`go test ./internal/api` 通过；前端 typecheck/lint/0 error；vitest 12 文件 126 项；build（`index-CXQIihyK.js`） | 见上 |
+
+
+---
+
+## 21. 2026-12-18 上线准备（第 1 周）：容器部署、IP 限速与全站上限、工程外壳
+
+| 项 | 改动 | 验证 |
+|---|---|---|
+| 防刷与成本护栏 | `ratelimit.go`：按 IP 限游客创建（`VIBE_LEARNING_GUEST_PER_IP`，默认 3）与生成次数（`VIBE_LEARNING_GEN_PER_IP`，默认 10），全站每日上限（`VIBE_LEARNING_DAILY_CAP`）；`X-Forwarded-For` 仅在来自回环时信任；计数存 `data/ipusage.json`；仅账号模式生效 | Go 单测（IP 计数与重读、env 解析、clientIP 转发头）通过；`go build/vet` 通过 |
+| 容器部署 | `Dockerfile`（node 构建前端 + Go 构建二进制 + alpine 运行，非 root、healthcheck）、`docker-compose.yml`（app + caddy、`./data` 卷、`no-new-privileges`）、`Caddyfile`（自动 HTTPS、HSTS、50MB 请求体）、`.env.example`、`docs/DEPLOY.md`、`tools/backup-data.sh` | 配置文件与脚本落盘；本机 Docker Desktop 守护进程未运行，容器构建未在本地执行（部署时在服务器验证） |
+| 工程外壳 | `LICENSE`（MIT）、`.github/workflows/ci.yml`（Go vet/build/test + web typecheck/lint/test/build）、`.dockerignore`、`.gitignore` 增加 `.env` 与 `*.tar.gz`；清理 `stderr.log`、`.trae/`、`__pycache__/`、空 `.screenshots/` | 工作区干净，CI 文件语法人工核对 |
+| README 首屏 | 徽章、定位一句话、四格能力表、规模、架构图、部署文档入口 | — |

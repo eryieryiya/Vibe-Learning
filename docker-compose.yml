@@ -1,0 +1,38 @@
+services:
+  app:
+    build: .
+    image: vibe-learning:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      VIBE_LEARNING_HOME: /data
+      GO_ADDR: 0.0.0.0:8770
+      VIBE_LEARNING_AUTH: "1"
+      VIBE_LEARNING_WEB: /app
+      VIBE_LEARNING_DIST: /app/web/dist
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data:/data
+    expose:
+      - "8770"
+    security_opt:
+      - no-new-privileges:true
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?please set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
