@@ -1,29 +1,24 @@
 package api
 
 import (
-	"encoding/json"
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"vibe-learning/internal/db"
 )
 
 // 线上防护：按 IP 限制游客创建与生成次数，以及全站每日生成上限。
 // 只在账号模式（VIBE_LEARNING_AUTH=1）下生效；本地模式不受影响。
 
-type ipCount struct {
-	Guests int `json:"guests"`
-	Gens   int `json:"gens"`
-}
-
 type ipStore struct {
-	mu      sync.Mutex
-	root    string
-	entries map[string]map[string]*ipCount // day -> ip -> counts
+	mu   sync.Mutex
+	root string
+	db   *db.DB
 }
 
 var ipSingleton = map[string]*ipStore{}
@@ -32,62 +27,40 @@ func getIPStore(root string) *ipStore {
 	if s, ok := ipSingleton[root]; ok {
 		return s
 	}
-	s := &ipStore{root: root, entries: map[string]map[string]*ipCount{}}
-	if b, err := os.ReadFile(filepath.Join(root, "ipusage.json")); err == nil {
-		_ = json.Unmarshal(b, &s.entries)
-	}
+	s := &ipStore{root: root, db: auxDB(root)}
 	ipSingleton[root] = s
 	return s
-}
-
-func (s *ipStore) saveLocked() {
-	for k := range s.entries {
-		if k < time.Now().AddDate(0, 0, -7).Format("2006-01-02") {
-			delete(s.entries, k)
-		}
-	}
-	b, _ := json.MarshalIndent(s.entries, "", " ")
-	tmp := filepath.Join(s.root, "ipusage.json.tmp")
-	if os.WriteFile(tmp, b, 0o600) == nil {
-		_ = os.Rename(tmp, filepath.Join(s.root, "ipusage.json"))
-	}
-}
-
-func (s *ipStore) entryLocked(ip string) *ipCount {
-	day := todayKey()
-	if s.entries[day] == nil {
-		s.entries[day] = map[string]*ipCount{}
-	}
-	e := s.entries[day][ip]
-	if e == nil {
-		e = &ipCount{}
-		s.entries[day][ip] = e
-	}
-	return e
 }
 
 func (s *ipStore) get(ip string) (guests, gens int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e := s.entries[todayKey()][ip]
-	if e == nil {
+	if s.db == nil {
 		return 0, 0
 	}
-	return e.Guests, e.Gens
+	_ = s.db.QueryRow(`SELECT guests, gens FROM ip_usage WHERE day = ? AND ip = ?`, todayKey(), ip).Scan(&guests, &gens)
+	return guests, gens
 }
 
 func (s *ipStore) addGuest(ip string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.entryLocked(ip).Guests++
-	s.saveLocked()
+	if s.db == nil {
+		return
+	}
+	_, _ = s.db.Exec(`INSERT INTO ip_usage(day, ip, guests, gens) VALUES(?,?,1,0)
+		ON CONFLICT(day, ip) DO UPDATE SET guests = guests + 1`, todayKey(), ip)
+	_, _ = s.db.Exec(`DELETE FROM ip_usage WHERE day < ?`, time.Now().AddDate(0, 0, -7).Format("2006-01-02"))
 }
 
 func (s *ipStore) addGen(ip string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.entryLocked(ip).Gens++
-	s.saveLocked()
+	if s.db == nil {
+		return
+	}
+	_, _ = s.db.Exec(`INSERT INTO ip_usage(day, ip, guests, gens) VALUES(?,?,0,1)
+		ON CONFLICT(day, ip) DO UPDATE SET gens = gens + 1`, todayKey(), ip)
 }
 
 func envInt(name string, def int) int {

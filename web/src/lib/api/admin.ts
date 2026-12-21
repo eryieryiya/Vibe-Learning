@@ -21,6 +21,7 @@ export interface AdminOverview {
     total?: number;
     today?: number;
     byKind?: Array<{ kind: string; count: number }>;
+    counts?: Record<string, number>;
   };
 }
 

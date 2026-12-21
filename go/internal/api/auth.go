@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"vibe-learning/internal/db"
 	"vibe-learning/internal/store"
 )
 
@@ -45,53 +46,76 @@ type authStore struct {
 	users    map[string]*authUser
 	emails   map[string]string
 	sessions map[string]*session
+	db       *db.DB
 }
 
 const guestDailyQuota = 3
 const userDailyQuota = 20
 
 func newAuthStore(root string) *authStore {
-	a := &authStore{root: root, users: map[string]*authUser{}, emails: map[string]string{}, sessions: map[string]*session{}}
+	a := &authStore{root: root, users: map[string]*authUser{}, emails: map[string]string{}, sessions: map[string]*session{}, db: auxDB(root)}
 	a.load()
 	return a
 }
 
-func (a *authStore) usersPath() string    { return filepath.Join(a.root, "users.json") }
-func (a *authStore) sessionsPath() string { return filepath.Join(a.root, "sessions.json") }
-
 func (a *authStore) load() {
-	var d struct {
-		Users  map[string]*authUser `json:"users"`
-		Emails map[string]string    `json:"emails"`
+	if a.db == nil {
+		return
 	}
-	if b, err := os.ReadFile(a.usersPath()); err == nil && json.Unmarshal(b, &d) == nil {
-		if d.Users != nil {
-			a.users = d.Users
+	if rows, err := a.db.Query(`SELECT id, email, guest, admin, disabled, created_at, salt, hash FROM users`); err == nil {
+		for rows.Next() {
+			u := &authUser{}
+			var guest, admin, disabled int
+			if rows.Scan(&u.ID, &u.Email, &guest, &admin, &disabled, &u.CreatedAt, &u.Salt, &u.Hash) == nil {
+				u.Guest, u.Admin, u.Disabled = guest != 0, admin != 0, disabled != 0
+				a.users[u.ID] = u
+				if u.Email != "" {
+					a.emails[normalizeEmail(u.Email)] = u.ID
+				}
+			}
 		}
-		if d.Emails != nil {
-			a.emails = d.Emails
-		}
+		_ = rows.Close()
 	}
-	var ss map[string]*session
-	if b, err := os.ReadFile(a.sessionsPath()); err == nil && json.Unmarshal(b, &ss) == nil && ss != nil {
-		a.sessions = ss
+	if rows, err := a.db.Query(`SELECT sid, uid, expires FROM sessions`); err == nil {
+		for rows.Next() {
+			var sid string
+			s := &session{}
+			if rows.Scan(&sid, &s.UID, &s.Expires) == nil {
+				a.sessions[sid] = s
+			}
+		}
+		_ = rows.Close()
 	}
 }
 
+// saveLocked 把内存态整体写回 SQLite（事务内先清后插；账号数量小，简单可靠）。
 func (a *authStore) saveLocked() {
-	if err := os.MkdirAll(a.root, 0o755); err != nil {
+	if a.db == nil {
 		return
 	}
-	b, _ := json.MarshalIndent(map[string]any{"users": a.users, "emails": a.emails}, "", " ")
-	tmp := a.usersPath() + ".tmp"
-	if os.WriteFile(tmp, b, 0o600) == nil {
-		_ = os.Rename(tmp, a.usersPath())
+	tx, err := a.db.Begin()
+	if err != nil {
+		return
 	}
-	b2, _ := json.MarshalIndent(a.sessions, "", " ")
-	tmp2 := a.sessionsPath() + ".tmp"
-	if os.WriteFile(tmp2, b2, 0o600) == nil {
-		_ = os.Rename(tmp2, a.sessionsPath())
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`DELETE FROM sessions`); err != nil {
+		return
 	}
+	if _, err := tx.Exec(`DELETE FROM users`); err != nil {
+		return
+	}
+	for _, u := range a.users {
+		if _, err := tx.Exec(`INSERT INTO users(id, email, guest, admin, disabled, created_at, salt, hash) VALUES(?,?,?,?,?,?,?,?)`,
+			u.ID, normalizeEmail(u.Email), b2i(u.Guest), b2i(u.Admin), b2i(u.Disabled), u.CreatedAt, u.Salt, u.Hash); err != nil {
+			return
+		}
+	}
+	for sid, s := range a.sessions {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO sessions(sid, uid, expires) VALUES(?,?,?)`, sid, s.UID, s.Expires); err != nil {
+			return
+		}
+	}
+	_ = tx.Commit()
 }
 
 func randBytes(n int) []byte {
@@ -340,12 +364,11 @@ func BootstrapAdmin(root, email, pass string, resetExisting bool) (map[string]an
 	return map[string]any{"ok": true, "id": uid, "email": e, "admin": true, "created": true}, nil
 }
 
-// ---- 用量与配额 ----
+// ---- 用量与配额（SQLite usage 表） ----
 
 type usageStore struct {
-	mu      sync.Mutex
-	root    string
-	entries map[string]map[string]int // day -> uid -> count
+	mu   sync.Mutex
+	root string
 }
 
 var usageSingleton = map[string]*usageStore{}
@@ -354,10 +377,7 @@ func getUsage(root string) *usageStore {
 	if u, ok := usageSingleton[root]; ok {
 		return u
 	}
-	u := &usageStore{root: root, entries: map[string]map[string]int{}}
-	if b, err := os.ReadFile(filepath.Join(root, "usage.json")); err == nil {
-		_ = json.Unmarshal(b, &u.entries)
-	}
+	u := &usageStore{root: root}
 	usageSingleton[root] = u
 	return u
 }
@@ -367,60 +387,70 @@ func todayKey() string { return time.Now().Format("2006-01-02") }
 func (u *usageStore) todayTotal() int {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	total := 0
-	for _, n := range u.entries[todayKey()] {
-		total += n
+	d := auxDB(u.root)
+	if d == nil {
+		return 0
 	}
-	return total
+	var n int
+	_ = d.QueryRow(`SELECT COALESCE(SUM(n), 0) FROM usage WHERE day = ?`, todayKey()).Scan(&n)
+	return n
 }
 
 func (u *usageStore) used(uid string) int {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if m, ok := u.entries[todayKey()]; ok {
-		return m[uid]
+	d := auxDB(u.root)
+	if d == nil {
+		return 0
 	}
-	return 0
+	var n int
+	if err := d.QueryRow(`SELECT n FROM usage WHERE day = ? AND uid = ?`, todayKey(), uid).Scan(&n); err != nil {
+		return 0
+	}
+	return n
 }
 
 func (u *usageStore) inc(uid string) int {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	d := auxDB(u.root)
+	if d == nil {
+		return 0
+	}
 	day := todayKey()
-	if u.entries[day] == nil {
-		u.entries[day] = map[string]int{}
-	}
-	u.entries[day][uid]++
+	_, _ = d.Exec(`INSERT INTO usage(day, uid, n) VALUES(?,?,1) ON CONFLICT(day, uid) DO UPDATE SET n = n + 1`, day, uid)
 	// 只留最近 14 天
-	for k := range u.entries {
-		if k < time.Now().AddDate(0, 0, -14).Format("2006-01-02") {
-			delete(u.entries, k)
-		}
-	}
-	b, _ := json.MarshalIndent(u.entries, "", " ")
-	tmp := filepath.Join(u.root, "usage.json.tmp")
-	if os.WriteFile(tmp, b, 0o600) == nil {
-		_ = os.Rename(tmp, filepath.Join(u.root, "usage.json"))
-	}
-	return u.entries[day][uid]
+	_, _ = d.Exec(`DELETE FROM usage WHERE day < ?`, time.Now().AddDate(0, 0, -14).Format("2006-01-02"))
+	var n int
+	_ = d.QueryRow(`SELECT n FROM usage WHERE day = ? AND uid = ?`, day, uid).Scan(&n)
+	return n
 }
 
 // daily：最近 days 天的生成计数（含活跃用户数）。
 func (u *usageStore) daily(days int) []map[string]any {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	d := auxDB(u.root)
+	agg := map[string][2]int{}
+	if d != nil {
+		start := time.Now().AddDate(0, 0, -(days - 1)).Format("2006-01-02")
+		if rows, err := d.Query(`SELECT day, SUM(n), COUNT(*) FROM usage WHERE day >= ? AND n > 0 GROUP BY day`, start); err == nil {
+			for rows.Next() {
+				var day string
+				var total, active int
+				if rows.Scan(&day, &total, &active) == nil {
+					agg[day] = [2]int{total, active}
+				}
+			}
+			_ = rows.Close()
+		}
+	}
 	out := make([]map[string]any, 0, days)
 	now := time.Now()
 	for i := days - 1; i >= 0; i-- {
 		day := now.AddDate(0, 0, -i).Format("2006-01-02")
-		total, active := 0, 0
-		for _, n := range u.entries[day] {
-			total += n
-			if n > 0 {
-				active++
-			}
-		}
-		out = append(out, map[string]any{"day": day, "total": total, "active": active})
+		v := agg[day]
+		out = append(out, map[string]any{"day": day, "total": v[0], "active": v[1]})
 	}
 	return out
 }

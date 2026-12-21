@@ -17,7 +17,7 @@ type DB struct {
 	Path string
 }
 
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 // Open 打开（必要时创建）数据库并执行迁移。
 func Open(path string) (*DB, error) {
@@ -34,6 +34,10 @@ func Open(path string) (*DB, error) {
 	if err := d.migrate(); err != nil {
 		_ = sqldb.Close()
 		return nil, err
+	}
+	if err := d.importLegacy(filepath.Dir(path)); err != nil {
+		// 迁移失败不阻塞启动，但保留 JSON 文件，下一次启动会再试
+		_ = err
 	}
 	return d, nil
 }
@@ -66,6 +70,48 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS idx_events_day ON events(day);
 CREATE INDEX IF NOT EXISTS idx_events_kind_day ON events(kind, day);
 CREATE INDEX IF NOT EXISTS idx_events_uid_day ON events(uid, day);
+`},
+		{2, `
+CREATE TABLE IF NOT EXISTS users (
+	id TEXT PRIMARY KEY,
+	email TEXT NOT NULL DEFAULT '',
+	guest INTEGER NOT NULL DEFAULT 0,
+	admin INTEGER NOT NULL DEFAULT 0,
+	disabled INTEGER NOT NULL DEFAULT 0,
+	created_at REAL NOT NULL DEFAULT 0,
+	salt TEXT NOT NULL DEFAULT '',
+	hash TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email <> '';
+CREATE TABLE IF NOT EXISTS sessions (
+	sid TEXT PRIMARY KEY,
+	uid TEXT NOT NULL,
+	expires REAL NOT NULL,
+	FOREIGN KEY(uid) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_uid ON sessions(uid);
+CREATE TABLE IF NOT EXISTS usage (
+	day TEXT NOT NULL,
+	uid TEXT NOT NULL,
+	n INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY(day, uid)
+);
+CREATE TABLE IF NOT EXISTS ip_usage (
+	day TEXT NOT NULL,
+	ip TEXT NOT NULL,
+	guests INTEGER NOT NULL DEFAULT 0,
+	gens INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY(day, ip)
+);
+CREATE TABLE IF NOT EXISTS audit (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	at REAL NOT NULL,
+	admin TEXT NOT NULL DEFAULT '',
+	action TEXT NOT NULL DEFAULT '',
+	target TEXT NOT NULL DEFAULT '',
+	detail TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_audit_at ON audit(at DESC);
 `},
 	}
 	for _, st := range steps {
@@ -163,7 +209,19 @@ func (d *DB) Summary(days int) map[string]any {
 	} else {
 		out["lastEventAt"] = 0
 	}
+	counts := map[string]int{}
+	for _, tb := range []string{"events", "users", "sessions", "usage", "ip_usage", "audit"} {
+		var c int
+		_ = d.QueryRow("SELECT COUNT(*) FROM " + tb).Scan(&c)
+		counts[tb] = c
+	}
+	out["counts"] = counts
 	out["tables"] = []map[string]any{
+		{"name": "users", "desc": "账号（游客/注册/管理员）"},
+		{"name": "sessions", "desc": "登录会话，外键 → users(id)"},
+		{"name": "usage", "desc": "每日生成额度计数"},
+		{"name": "ip_usage", "desc": "每日每 IP 创建游客/生成次数"},
+		{"name": "audit", "desc": "管理员操作审计"},
 		{"name": "events", "desc": "学习行为事件（追加写）"},
 		{"name": "schema_migrations", "desc": "迁移版本"},
 	}

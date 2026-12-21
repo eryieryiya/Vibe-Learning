@@ -1,0 +1,142 @@
+[
+ {
+  "id": "g01",
+  "goal": "帮我排今晚的学习计划",
+  "expect_tools": [
+   "due_list"
+  ]
+ },
+ {
+  "id": "g02",
+  "goal": "我有哪些到期复习？",
+  "expect_tools": [
+   "due_list"
+  ]
+ },
+ {
+  "id": "g03",
+  "goal": "我学过的话题有哪些？",
+  "expect_tools": [
+   "topic_list"
+  ]
+ },
+ {
+  "id": "g04",
+  "goal": "最近学了什么？",
+  "expect_tools": [
+   "topic_list"
+  ]
+ },
+ {
+  "id": "g05",
+  "goal": "我的学习统计怎么样？",
+  "expect_tools": [
+   "stats"
+  ]
+ },
+ {
+  "id": "g06",
+  "goal": "我有哪些未决疑点？",
+  "expect_tools": [
+   "stats"
+  ]
+ },
+ {
+  "id": "g07",
+  "goal": "找一下讲傅里叶变换的话题",
+  "expect_tools": [
+   "search"
+  ]
+ },
+ {
+  "id": "g08",
+  "goal": "帮我找关于飞机的话题",
+  "expect_tools": [
+   "search"
+  ]
+ },
+ {
+  "id": "g09",
+  "goal": "天空为什么是蓝色的相关话题有哪些？",
+  "expect_tools": [
+   "search"
+  ]
+ },
+ {
+  "id": "g10",
+  "goal": "把每周三晚上八点设为学习时段，45 分钟",
+  "expect_tools": [
+   "propose_slots"
+  ]
+ },
+ {
+  "id": "g11",
+  "goal": "建议一个每天 20:00 学 30 分钟的固定时段",
+  "expect_tools": [
+   "propose_slots"
+  ]
+ },
+ {
+  "id": "g12",
+  "goal": "我现在复习压力大吗？",
+  "expect_tools": [
+   "due_list"
+  ]
+ },
+ {
+  "id": "g13",
+  "goal": "根据我的话题情况，给个本周安排",
+  "expect_tools": [
+   "topic_list"
+  ]
+ },
+ {
+  "id": "g14",
+  "goal": "帮我看看有多少话题还没复习",
+  "expect_tools": [
+   "topic_list"
+  ]
+ },
+ {
+  "id": "g15",
+  "goal": "我想继续学之前学过的内容，先看哪个？",
+  "expect_tools": [
+   "topic_list"
+  ]
+ },
+ {
+  "id": "g16",
+  "goal": "给我一个 20 分钟的小任务",
+  "expect_tools": [
+   "due_list"
+  ]
+ },
+ {
+  "id": "g17",
+  "goal": "我最近学了物理，帮我排一下复习",
+  "expect_tools": [
+   "topic_list"
+  ]
+ },
+ {
+  "id": "g18",
+  "goal": "统计一下我学了多少页",
+  "expect_tools": [
+   "stats"
+  ]
+ },
+ {
+  "id": "g19",
+  "goal": "帮我设时段：周一到周五 07:30，每次 25 分钟",
+  "expect_tools": [
+   "propose_slots"
+  ]
+ },
+ {
+  "id": "g20",
+  "goal": "我应该先复习哪篇？",
+  "expect_tools": [
+   "due_list"
+  ]
+ }
+]

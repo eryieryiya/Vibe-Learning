@@ -168,6 +168,7 @@ func (s *Server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/import", s.importData)
 	// 学习顾问：只读 tool-calling 循环
 	mux.HandleFunc("/api/agent/plan", s.agentPlan)
+	mux.HandleFunc("/api/agent/apply", s.agentApply)
 	// 后台管理（需要管理员；账号模式关闭时 403）
 	mux.HandleFunc("/api/admin/overview", s.adminOverview)
 	mux.HandleFunc("/api/admin/users", s.adminUsers)

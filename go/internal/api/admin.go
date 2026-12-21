@@ -16,19 +16,34 @@ import (
 
 var auditMu sync.Mutex
 
-func (s *Server) auditPath() string { return filepath.Join(s.baseRoot, "admin-audit.jsonl") }
-
 func (s *Server) appendAudit(adminID, action, targetID, detail string) {
-	rec := map[string]any{"at": float64(time.Now().Unix()), "admin": adminID, "action": action,
-		"target": targetID, "detail": detail}
-	line, _ := json.Marshal(rec)
-	auditMu.Lock()
-	defer auditMu.Unlock()
-	f, err := os.OpenFile(s.auditPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err == nil {
-		_, _ = f.Write(append(line, '\n'))
-		_ = f.Close()
+	d := auxDB(s.baseRoot)
+	if d == nil {
+		return
 	}
+	_, _ = d.Exec(`INSERT INTO audit(at, admin, action, target, detail) VALUES(?,?,?,?,?)`,
+		float64(time.Now().Unix()), adminID, action, targetID, detail)
+}
+
+func (s *Server) recentAudit(limit int) []map[string]any {
+	out := []map[string]any{}
+	d := auxDB(s.baseRoot)
+	if d == nil {
+		return out
+	}
+	rows, err := d.Query(`SELECT at, admin, action, target, detail FROM audit ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var at float64
+		var admin, action, target, detail string
+		if rows.Scan(&at, &admin, &action, &target, &detail) == nil {
+			out = append(out, map[string]any{"at": at, "admin": admin, "action": action, "target": target, "detail": detail})
+		}
+	}
+	return out
 }
 
 func readJSONLinesReverse(path string, limit int) []map[string]any {
@@ -241,13 +256,8 @@ func (s *Server) adminUsers(w http.ResponseWriter, r *http.Request) {
 func (u *usageStore) purge(uid string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	for _, m := range u.entries {
-		delete(m, uid)
-	}
-	b, _ := json.MarshalIndent(u.entries, "", " ")
-	tmp := filepath.Join(u.root, "usage.json.tmp")
-	if os.WriteFile(tmp, b, 0o600) == nil {
-		_ = os.Rename(tmp, filepath.Join(u.root, "usage.json"))
+	if d := auxDB(u.root); d != nil {
+		_, _ = d.Exec(`DELETE FROM usage WHERE uid = ?`, uid)
 	}
 }
 
@@ -277,7 +287,7 @@ func (s *Server) adminAudit(w http.ResponseWriter, r *http.Request) {
 	if limit > 500 {
 		limit = 500
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "entries": readJSONLinesReverse(s.auditPath(), limit)})
+	writeJSON(w, 200, map[string]any{"ok": true, "entries": s.recentAudit(limit)})
 }
 
 func (s *Server) adminUsage(w http.ResponseWriter, r *http.Request) {

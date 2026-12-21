@@ -20,12 +20,15 @@ func TestIPStoreCountsAndReload(t *testing.T) {
 	if g, _ := s.get("5.6.7.8"); g != 0 {
 		t.Fatalf("other ip = %d, want 0", g)
 	}
-	// 换一个缓存实例从磁盘重读，计数应还在
+	// 重开一个进程内实例（重新打开数据库），计数应还在
+	closeAuxDB(dir)
 	delete(ipSingleton, dir)
 	s2 := getIPStore(dir)
 	if g, n := s2.get("1.2.3.4"); g != 2 || n != 1 {
 		t.Fatalf("after reload = %d/%d, want 2/1", g, n)
 	}
+	closeAuxDB(dir)
+	delete(ipSingleton, dir)
 }
 
 func TestEnvInt(t *testing.T) {

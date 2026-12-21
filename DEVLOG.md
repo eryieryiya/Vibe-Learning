@@ -615,3 +615,16 @@ data/
 | v0.5.0 → 服务器 | 服务器到 GitHub 下载被 300 秒超时截断（3.9/9.5 MB）；改为本地构建离线包上传后执行 `VIBE_TARBALL=... VIBE_TAG=v0.5.0 deploy.sh`，成功：`VERSION=v0.5.0`、`/healthz` version `0.5-go`、`seed/topics` 两篇、`data/vibe.db` 已建、原账号数据保留 |
 | 线上功能 | 新游客 `uf3e4d309802c` 创建即得到两篇示例（飞机为什么能飞、天空为什么是蓝色的）；`/api/agent/plan` 10.4 秒返回，调用 `due_list → topic_list → stats`；管理员 `/api/admin/db`：SQLite 3.46.0、schema v1、事件 1 条（agent） |
 | v0.5.1 Release | 修复 GHCR 镜像名为小写；`release` workflow（assets + docker 镜像推送）成功；服务器自动拉取因 GitHub 下载过慢断流（约 13 KB/s，重试仍失败），改用离线包 `VIBE_TARBALL=/tmp/vibe-rel-051.tar.gz VIBE_TAG=v0.5.1 deploy.sh` 安装成功：`VERSION=v0.5.1`、`/healthz` version 0.5-go；线上 1440 浏览器复查：9 步向导、首次提示卡、学习顾问卡片、两篇示例话题均在，`__errs` 为空 |
+
+
+---
+
+## 25. 2026-12-21 P1：业务库进 SQLite、Agent 提案确认与评测
+
+| 项 | 改动 | 验证 |
+|---|---|---|
+| 服务器清理 | `aliyun-swas` 杀掉全部 Trae 远程服务进程（node/agent-t 等 8 个，此前占约 700 MB）；内存 from 1.24 GB used → 363 MB used / 868 MB available | `pgrep -af trae` 为空；`free -m` |
+| 数据库 v2 | `internal/db`：`SchemaVersion=2`，新增 `users / sessions(外键) / usage / ip_usage / audit` 表与索引；`importLegacy` 在 users 为空时导入旧 JSON 与审计 jsonl，孤立会话按外键丢弃，旧文件改名 `.migrated`；`authStore / usageStore / ipStore / appendAudit / recentAudit / purge / admin.py` 改读写 SQLite（`dbshared.go` 每根一个句柄） | `go test ./internal/db`（含 `TestImportLegacyJSONOnce`）；拷贝本地 data 跑新二进制：管理员登录 200、概览 `db.counts` users=1 sessions=4 audit=2、旧文件全部改名 |
+| Agent | `agent.go` 拆出可注入的 `agentRun`；新增 `propose_slots`（只生成提案，不写盘）与 `/api/agent/apply`（仅 `set_slots`，`normSlots` 再校验）；`/api/agent/plan` 接入每日额度与 IP 限速；前端「学习顾问」显示提案与「应用时段」按钮；system prompt 更新 | `agent_test.go` 4 项（工具→提案→final、未知工具/非 JSON/模型错误、apply 白名单与非法时段、评测集 20 条）；vitest 126、typecheck/lint 通过 |
+| 评测 | `cmd/agent-eval` + `testdata/agent_goals.json`（20 条）；本地实测：成功 20/20、工具命中 20/20、平均工具数 2.4、平均 9.18 秒、p95 12.78 秒；`docs/EVAL.md` 记录口径与局限 | 结果 json 在 scratch/agent_eval.json |
+| 未做 | P1 第三项「流式」尚未开始；P2 资料/出处锚点、可观测性未开始 | — |

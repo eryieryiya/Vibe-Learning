@@ -23,8 +23,8 @@
 |---|---|---|
 | 前端全栈 | React 19 + TypeScript + Tailwind + shadcn/ui、三栏工作台与移动端、PWA、离线示例话题与 9 步向导 | `web/src/` |
 | 后端全栈 | Go 标准库 HTTP 服务，60+ 接口；账号/游客、PBKDF2 口令、会话、按账号隔离数据、每日额度、IP 限速与全站上限、管理员后台与审计日志 | `go/internal/api/`、`go/cmd/` |
-| 数据库管理 | SQLite（纯 Go 驱动、WAL、`schema_migrations` 版本化迁移、索引），记录行为事件并做聚合查询；JSON 文档存储负责内容与原子写 | `go/internal/db/`、`docs/DATABASE.md` |
-| Agent 应用 | `/api/agent/plan`：模型输出 JSON 决定调用哪个只读工具，Go 执行并回填，最多 4 轮；返回结构化轨迹供界面展示 | `go/internal/api/agent.go`、`docs/AGENT.md` |
+| 数据库管理 | SQLite（纯 Go 驱动、WAL、v2 迁移、外键、唯一索引）：账号、会话、额度、IP 限流、审计、行为事件；旧 JSON 自动导入；内容仍为文件 + 原子写 | `go/internal/db/`、`docs/DATABASE.md` |
+| Agent 应用 | `/api/agent/plan` 只读工具循环（due/topic/stats/search）+ `propose_slots` 提案，用户确认后走 `/api/agent/apply`；返回轨迹与提案；假模型单测 + 20 条评测：成功 20/20、工具命中 20/20、平均 9.2 秒 | `go/internal/api/agent.go`、`docs/AGENT.md`、`docs/EVAL.md` |
 | 自动化运维 | GitHub Actions：lint/typecheck/测试/构建 + 打 tag 自动发 Release 与 GHCR 镜像；服务器 systemd 常驻、定时器自动拉取发布、每日备份、/healthz 巡检 | `.github/workflows/`、`docs/CICD.md` |
 | 工程质量 | Go 单测（口令、限流、迁移、种子）、vitest 126 项、ESLint 0 warning、typecheck、CI 四道门 | `go/**/*_test.go`、`web/src/**/*.test.ts` |
 
@@ -97,4 +97,5 @@ Dockerfile, docker-compose.yml, Caddyfile, .env.example
 - [docs/CICD.md](docs/CICD.md)：流水线、发布、回滚、服务器自动部署
 - [docs/DATABASE.md](docs/DATABASE.md)：SQLite schema、迁移、索引、查询、备份
 - [docs/AGENT.md](docs/AGENT.md)：学习顾问的工具循环、工具白名单、安全边界
+- [docs/EVAL.md](docs/EVAL.md)：Agent 评测口径、结果与局限
 - [DEVLOG.md](DEVLOG.md)：逐次改动与验证记录

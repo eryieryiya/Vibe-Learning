@@ -266,6 +266,13 @@ export default function AdminPage() {
                           ? `：${overview.db.byKind.map((x) => `${x.kind} ${x.count}`).join(" / ")}`
                           : ""}
                       </p>
+                      {overview.db.counts ? (
+                        <p className="font-mono text-xs">
+                          {Object.entries(overview.db.counts)
+                            .map(([k, v]) => `${k} ${v}`)
+                            .join(" · ")}
+                        </p>
+                      ) : null}
                     </div>
                   ) : (
                     "事件库未启用"
