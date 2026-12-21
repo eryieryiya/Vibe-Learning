@@ -18,6 +18,7 @@ git clone https://github.com/eryieryiya/Vibe-Learning.git /opt/vibe-learning
 cd /opt/vibe-learning
 cp .env.example .env
 # 编辑 .env：DOMAIN、VIBE_LEARNING_API_KEY、管理员邮箱与口令、各项额度
+mkdir -p data && sudo chown -R 1000:1000 data   # 容器内以 UID 1000 运行，data 必须归它
 ```
 
 `.env` 与 `data/` 都不要提交（已在 `.gitignore`）。

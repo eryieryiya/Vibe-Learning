@@ -15,7 +15,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/vibe-learning ./cm
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata wget \
-    && addgroup -S app && adduser -S app -G app
+    && addgroup -g 1000 -S app && adduser -u 1000 -S app -G app
 WORKDIR /app
 COPY --from=gobuild /out/vibe-learning /app/vibe-learning
 COPY --from=web /src/web/dist /app/web/dist
