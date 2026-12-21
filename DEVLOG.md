@@ -614,4 +614,4 @@ data/
 |---|---|
 | v0.5.0 → 服务器 | 服务器到 GitHub 下载被 300 秒超时截断（3.9/9.5 MB）；改为本地构建离线包上传后执行 `VIBE_TARBALL=... VIBE_TAG=v0.5.0 deploy.sh`，成功：`VERSION=v0.5.0`、`/healthz` version `0.5-go`、`seed/topics` 两篇、`data/vibe.db` 已建、原账号数据保留 |
 | 线上功能 | 新游客 `uf3e4d309802c` 创建即得到两篇示例（飞机为什么能飞、天空为什么是蓝色的）；`/api/agent/plan` 10.4 秒返回，调用 `due_list → topic_list → stats`；管理员 `/api/admin/db`：SQLite 3.46.0、schema v1、事件 1 条（agent） |
-| v0.5.1 Release | 修复 GHCR 镜像名为小写；`release` workflow（assets + docker）成功；服务器 `vibe-deploy.timer` 自动拉取进行中（断点续传版 `deploy.sh`，超时 25 分钟） |
+| v0.5.1 Release | 修复 GHCR 镜像名为小写；`release` workflow（assets + docker 镜像推送）成功；服务器自动拉取因 GitHub 下载过慢断流（约 13 KB/s，重试仍失败），改用离线包 `VIBE_TARBALL=/tmp/vibe-rel-051.tar.gz VIBE_TAG=v0.5.1 deploy.sh` 安装成功：`VERSION=v0.5.1`、`/healthz` version 0.5-go；线上 1440 浏览器复查：9 步向导、首次提示卡、学习顾问卡片、两篇示例话题均在，`__errs` 为空 |
