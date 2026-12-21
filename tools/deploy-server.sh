@@ -11,32 +11,51 @@ PORT="${VIBE_PORT:-8081}"
 CUR=""
 [ -f "$APP/VERSION" ] && CUR="$(cat "$APP/VERSION")"
 
-JSON="$(curl -fsS -m 25 -H 'Accept: application/vnd.github+json' "$API")"
-TAG="$(printf '%s' "$JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name",""))')"
-if [ -z "$TAG" ] || [ "$TAG" = "$CUR" ]; then
-  echo "up to date: ${CUR:-none}"
-  exit 0
-fi
-
-read -r URL SHAURL < <(printf '%s' "$JSON" | python3 -c '
+# 手动/离线路径：VIBE_TARBALL=/path/to.tar.gz VIBE_TAG=vX.Y.Z 直接安装，不访问 GitHub。
+TAG="${VIBE_TAG:-}"
+URL=""
+SHAURL=""
+if [ -n "${VIBE_TARBALL:-}" ] && [ -f "$VIBE_TARBALL" ]; then
+  if [ -z "$TAG" ]; then
+    TAG="$(basename "$VIBE_TARBALL" | sed -n 's/^vibe-learning-\(v[^-]*\)-linux-amd64\.tar\.gz$/\1/p')"
+  fi
+  [ -n "$TAG" ] || { echo "VIBE_TAG is required with VIBE_TARBALL"; exit 1; }
+else
+  JSON="$(curl -fsS -m 30 -H 'Accept: application/vnd.github+json' "$API")"
+  TAG="$(printf '%s' "$JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name",""))')"
+  if [ -z "$TAG" ] || [ "$TAG" = "$CUR" ]; then
+    echo "up to date: ${CUR:-none}"
+    exit 0
+  fi
+  read -r URL SHAURL < <(printf '%s' "$JSON" | python3 -c '
 import json,sys
 assets = json.load(sys.stdin).get("assets", [])
 tar = next((a["browser_download_url"] for a in assets if a["name"].endswith("linux-amd64.tar.gz")), "")
 sha = next((a["browser_download_url"] for a in assets if a["name"].endswith("linux-amd64.tar.gz.sha256")), "")
 print(tar, sha or "-")
 ')
-if [ -z "${URL:-}" ]; then
-  echo "no linux-amd64 asset for $TAG"
-  exit 1
+  if [ -z "${URL:-}" ]; then
+    echo "no linux-amd64 asset for $TAG"
+    exit 1
+  fi
+fi
+if [ "$TAG" = "$CUR" ]; then
+  echo "up to date: ${CUR:-none}"
+  exit 0
 fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-curl -fsSL -m 300 -o "$TMP/rel.tar.gz" "$URL"
-if [ "$SHAURL" != "-" ]; then
-  EXPECT="$(curl -fsSL -m 30 "$SHAURL" | awk '{print $1}')"
-  GOT="$(sha256sum "$TMP/rel.tar.gz" | awk '{print $1}')"
-  [ "$EXPECT" = "$GOT" ] || { echo "sha256 mismatch"; exit 1; }
+if [ -n "${VIBE_TARBALL:-}" ] && [ -f "$VIBE_TARBALL" ]; then
+  cp "$VIBE_TARBALL" "$TMP/rel.tar.gz"
+else
+  # 大陆到 GitHub 下载慢：允许断点续传、重试，总超时放宽到 25 分钟
+  curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -C - -m 1500 -o "$TMP/rel.tar.gz" "$URL"
+  if [ "$SHAURL" != "-" ]; then
+    EXPECT="$(curl -fsSL -m 30 "$SHAURL" | awk '{print $1}')"
+    GOT="$(sha256sum "$TMP/rel.tar.gz" | awk '{print $1}')"
+    [ "$EXPECT" = "$GOT" ] || { echo "sha256 mismatch"; exit 1; }
+  fi
 fi
 tar xzf "$TMP/rel.tar.gz" -C "$TMP"
 [ -f "$TMP/vibe-learning" ] || { echo "bad tarball: no binary"; exit 1; }
