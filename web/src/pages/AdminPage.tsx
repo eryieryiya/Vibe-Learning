@@ -249,6 +249,29 @@ export default function AdminPage() {
                   <UsageTable days={overview.usage7 ?? []} />
                 </CardContent>
               </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">事件库（SQLite）</CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm text-muted-foreground">
+                  {overview.db?.enabled ? (
+                    <div className="flex flex-col gap-1">
+                      <p className="font-mono text-xs">
+                        {overview.db.file} · schema v{overview.db.schemaVersion} · SQLite {overview.db.sqliteVersion} ·{" "}
+                        {Math.round((overview.db.sizeBytes ?? 0) / 1024)} KB
+                      </p>
+                      <p>
+                        共 {overview.db.total ?? 0} 条事件，今日 {overview.db.today ?? 0} 条
+                        {overview.db.byKind?.length
+                          ? `：${overview.db.byKind.map((x) => `${x.kind} ${x.count}`).join(" / ")}`
+                          : ""}
+                      </p>
+                    </div>
+                  ) : (
+                    "事件库未启用"
+                  )}
+                </CardContent>
+              </Card>
             </div>
           ) : null}
 

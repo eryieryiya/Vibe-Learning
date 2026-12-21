@@ -1,0 +1,79 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build frontend
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache: false
+      - name: Build linux/amd64 binary
+        working-directory: go
+        run: |
+          mkdir -p ../pkg
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../pkg/vibe-learning ./cmd/vibe-learning
+
+      - name: Package release tarball
+        run: |
+          cp -r web/dist pkg/web-dist
+          mkdir -p pkg/web && mv pkg/web-dist pkg/web/dist
+          cp -r seed pkg/seed
+          mkdir -p pkg/tools && cp tools/admin.py tools/backup-data.sh pkg/tools/
+          cp docs/DEPLOY.md pkg/DEPLOY.md
+          cp Caddyfile .env.example pkg/
+          tar -C pkg -czf "vibe-learning-${GITHUB_REF_NAME}-linux-amd64.tar.gz" vibe-learning web seed tools DEPLOY.md Caddyfile .env.example
+          sha256sum "vibe-learning-${GITHUB_REF_NAME}-linux-amd64.tar.gz" > "vibe-learning-${GITHUB_REF_NAME}-linux-amd64.tar.gz.sha256"
+          ls -la *.tar.gz*
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            vibe-learning-*-linux-amd64.tar.gz
+            vibe-learning-*-linux-amd64.tar.gz.sha256
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+            ghcr.io/${{ github.repository }}:latest

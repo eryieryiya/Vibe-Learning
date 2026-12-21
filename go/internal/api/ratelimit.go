@@ -121,6 +121,6 @@ func (s *Server) clientIP(r *http.Request) string {
 	return host
 }
 
-func (s *Server) dailyCap() int    { return envInt("VIBE_LEARNING_DAILY_CAP", 0) }
-func (s *Server) guestPerIP() int  { return envInt("VIBE_LEARNING_GUEST_PER_IP", 3) }
-func (s *Server) genPerIP() int    { return envInt("VIBE_LEARNING_GEN_PER_IP", 10) }
+func (s *Server) dailyCap() int   { return envInt("VIBE_LEARNING_DAILY_CAP", 0) }
+func (s *Server) guestPerIP() int { return envInt("VIBE_LEARNING_GUEST_PER_IP", 3) }
+func (s *Server) genPerIP() int   { return envInt("VIBE_LEARNING_GEN_PER_IP", 10) }

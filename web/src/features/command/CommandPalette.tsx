@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ExternalLink, MessageSquarePlus, Moon, Sun } from "lucide-react";
+import { MessageSquarePlus, Moon, Sun } from "lucide-react";
 import {
   CommandDialog,
   CommandEmpty,
@@ -149,17 +149,6 @@ export function CommandPalette() {
             {resolved === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
             切换深浅色
             <CommandShortcut>{resolved === "dark" ? "当前深色" : "当前浅色"}</CommandShortcut>
-          </CommandItem>
-          <CommandItem
-            value="打开旧版页面 legacy"
-            onSelect={() => {
-              close();
-              window.location.assign("/legacy");
-            }}
-          >
-            <ExternalLink aria-hidden="true" />
-            打开旧版页面
-            <CommandShortcut>/legacy</CommandShortcut>
           </CommandItem>
         </CommandGroup>
       </CommandList>

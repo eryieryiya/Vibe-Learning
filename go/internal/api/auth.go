@@ -552,6 +552,7 @@ func (s *Server) authHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		uid, sid := s.auth.createGuest()
+		s.seedGuest(uid)
 		if s.guestPerIP() > 0 {
 			getIPStore(s.baseRoot).addGuest(s.clientIP(r))
 		}
@@ -586,6 +587,9 @@ func (s *Server) authHandler(w http.ResponseWriter, r *http.Request) {
 		if errMsg != "" {
 			writeJSON(w, 400, map[string]any{"ok": false, "error": "auth_failed", "message": errMsg})
 			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/register") {
+			s.seedGuest(uid)
 		}
 		setSID(w, sid)
 		writeJSON(w, 200, map[string]any{"ok": true, "user": s.auth.userInfo(uid),

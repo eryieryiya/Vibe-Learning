@@ -128,7 +128,9 @@ func parseHM(t string) (int, int) {
 	return h, m
 }
 
-func weekdayNames() []string { return []string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"} }
+func weekdayNames() []string {
+	return []string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
+}
 
 // nextSlotAt 计算某时段从现在起最近的一次开始时间。
 func nextSlotAt(sl studySlot, now time.Time) time.Time {

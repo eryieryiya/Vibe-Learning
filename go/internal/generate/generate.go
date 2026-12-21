@@ -42,15 +42,15 @@ func init() {
 }
 
 // 各专用提示词与 Python 同源，不要在此改写。
-func GradeSystem() string       { return gradeSys }
-func FollowupSystem() string    { return followupSys }
-func CourseSystem() string      { return courseSys }
-func ClarifySystem() string     { return clarifySys }
+func GradeSystem() string         { return gradeSys }
+func FollowupSystem() string      { return followupSys }
+func CourseSystem() string        { return courseSys }
+func ClarifySystem() string       { return clarifySys }
 func DoubtResolverSystem() string { return doubtResolver }
-func CriticSystem() string      { return criticSys }
-func ReviseSystem() string      { return reviseSys }
-func StyleFixSystem() string    { return styleFixSys }
-func LectureSystem() string     { return lectureSys }
+func CriticSystem() string        { return criticSys }
+func ReviseSystem() string        { return reviseSys }
+func StyleFixSystem() string      { return styleFixSys }
+func LectureSystem() string       { return lectureSys }
 
 // NodeSystem / RewriteSystem 给节点注释与改写用，原文同 Python。
 func NodeSystem() string    { return nodeSys }

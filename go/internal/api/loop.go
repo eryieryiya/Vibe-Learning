@@ -388,5 +388,4 @@ func (s *Server) lecture(w http.ResponseWriter, r *http.Request) {
 		_ = s.Store.SaveTopic(tid, rec2)
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "at": now, "questions": qsAny, "gaps": gaps})
-	}
-
+}

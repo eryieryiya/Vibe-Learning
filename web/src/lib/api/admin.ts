@@ -12,6 +12,16 @@ export interface AdminOverview {
   reports: number;
   today: { generations: number; activeUsers: number };
   usage7: Array<{ day: string; total: number; active: number }>;
+  db?: {
+    enabled: boolean;
+    file?: string;
+    sizeBytes?: number;
+    sqliteVersion?: string;
+    schemaVersion?: number;
+    total?: number;
+    today?: number;
+    byKind?: Array<{ kind: string; count: number }>;
+  };
 }
 
 export interface AdminUser {

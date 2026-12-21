@@ -19,7 +19,6 @@ describe("应用外壳与路由", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { level: 1, name: "首页" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "旧版" })).toHaveAttribute("href", "/legacy");
   });
 
   it("深链 /topic/:id 渲染三栏工作台", async () => {
@@ -31,13 +30,12 @@ describe("应用外壳与路由", () => {
     expect(screen.getByRole("complementary", { name: "讲解" })).toBeInTheDocument();
   });
 
-  it("未知路径渲染 404，并给出回首页与去旧版的入口", async () => {
+  it("未知路径渲染 404，并给出回首页的入口", async () => {
     window.history.pushState({}, "", "/nope");
     render(<App />);
 
     expect(await screen.findByRole("heading", { level: 1, name: "没有这个页面" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "回首页" })).toHaveAttribute("href", "/");
-    expect(screen.getByRole("link", { name: "去旧版" })).toHaveAttribute("href", "/legacy");
   });
 
   it("Ctrl+K 打开命令面板", async () => {

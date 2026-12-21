@@ -7,6 +7,7 @@ import { useUIStore } from "@/stores/ui";
 import { AskBox } from "@/features/ask/AskBox";
 import { DueCard } from "@/features/topics/DueCard";
 import { TodayCard } from "@/features/slots/TodayCard";
+import { AgentCard } from "@/features/agent/AgentCard";
 import { OpenDoubtsCard } from "@/features/topics/OpenDoubtsCard";
 import { SearchBox } from "@/features/topics/SearchBox";
 import { SearchResults } from "@/features/topics/SearchResults";
@@ -22,6 +23,21 @@ export default function HomePage() {
   const [searchParams] = useSearchParams();
   const initialQuery = (searchParams.get("q") ?? "").trim();
   const [query, setQuery] = useState(initialQuery);
+  const [showHint, setShowHint] = useState(() => {
+    try {
+      return localStorage.getItem("vibe-first-hint") !== "1";
+    } catch {
+      return true;
+    }
+  });
+  const dismissHint = useCallback(() => {
+    setShowHint(false);
+    try {
+      localStorage.setItem("vibe-first-hint", "1");
+    } catch {
+      // 隐私模式等场景下忽略
+    }
+  }, []);
   const setTourOpen = useUIStore((state) => state.setTourOpen);
   const list = useTopicList();
   const due = useDue();
@@ -84,6 +100,25 @@ export default function HomePage() {
         </header>
 
         {query ? <SearchResults query={query} /> : null}
+
+        {showHint ? (
+          <section className="rounded-xl border border-border bg-card p-5" aria-label="第一次使用">
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="text-base">第一次使用，按这三步走</h2>
+              <Button variant="ghost" size="sm" onClick={dismissHint}>
+                知道了
+              </Button>
+            </div>
+            <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground">
+              <li>在左侧「画新的」写下一个你真正想弄懂的问题，点「画给我看」，约 20–60 秒生成一张逐页生长的图。</li>
+              <li>读完后点底部「验」做随堂检验，再点「重建」闭卷写要点、「讲一遍」讲给外行听；漏掉的点会记进右侧疑点。</li>
+              <li>在「今天」卡片里定一个每周固定时段，到点这里会出现该学什么；右上角「使用向导」可逐步看 9 步。</li>
+            </ol>
+            <p className="mt-2 text-xs text-muted-foreground">左侧已经放好两篇示例话题，可以直接点开看；这段提示点「知道了」后不再出现。</p>
+          </section>
+        ) : null}
+
+        <AgentCard />
 
         <TodayCard />
 

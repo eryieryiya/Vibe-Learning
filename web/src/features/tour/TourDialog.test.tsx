@@ -50,7 +50,7 @@ describe("TourDialog 聚光灯向导", () => {
     render(<App />);
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByText("第 1 / 8 步")).toBeInTheDocument();
+    expect(screen.getByText("第 1 / 9 步")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "使用向导" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "跳过" }));
@@ -70,10 +70,10 @@ describe("TourDialog 聚光灯向导", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText("第 1 / 8 步")).toBeInTheDocument();
+    expect(screen.getByText("第 1 / 9 步")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "下一步" }));
 
-    expect(screen.getByText("第 2 / 8 步")).toBeInTheDocument();
+    expect(screen.getByText("第 2 / 9 步")).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByTestId("location")).toHaveTextContent("/topic/__tour_sample__");
     });

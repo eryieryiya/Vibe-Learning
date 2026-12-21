@@ -589,3 +589,18 @@ data/
 | 管理员 | 管理员口令重置为随机值，存在 `/root/vibe-admin-password.txt`（600）；`tools/admin.py` 已上传；登录接口返回 200 |
 | 实测 | 外网 `http://203.0.113.10:8081/` 返回 1499 字节首页；`/healthz` ok；游客提问「为什么天空是蓝色的？」52 秒生成 4 页话题（title 天空为什么是蓝色的，标签 物理/大气光学/散射）；1440×900 浏览器三栏正常、`__errs` 为空 |
 | 待办 | 绑定域名并上 HTTPS（当前 HTTP + 端口）；给游客提供预置示例话题（新游客看到的是空列表） |
+
+
+---
+
+## 23. 2026-12-21 示例与指引、仓库清理、SQLite 事件库、学习顾问、完整 CI/CD
+
+| 项 | 改动 | 验证 |
+|---|---|---|
+| 初始示例 | `seed/topics` 两篇（天空为什么是蓝色的 4 页、飞机为什么能飞 5 页）+ 对应 concepts；`api.SeedDir`（`VIBE_LEARNING_SEED`，缺省 `../seed`）；`seedGuest` 在游客创建与新注册且 topics 为空时复制，不覆盖已有内容 | Go 单测 `TestSeedGuestCopiesOnce`；临时服务游客创建后 `/api/topics` 返回 2 篇 |
+| 初始指引 | 向导 8 → 9 步：新增「合上讲义，重建一遍」（锚点 `data-tour="loop-bar"`，讲 学/验/测/记/复 与 重建/讲一遍）；首页加「第一次使用，按这三步走」提示卡（localStorage 记住「知道了」） | vitest 126 通过（tour-steps 9 步、TourDialog 文案 1/9） |
+| 仓库清理 | 删除旧原生前端 `js/ css/ vendor/ index.html`、Python 回退与守护（`server.py llm.py fsrs.py selfcheck.py migrate_v2.py organize.py report.py daemon.py start.bat stop.bat _notify.ps1` 及 .vbs/.bat）、`archive/`、`USAGE.md`、`GUIDE.md`、`docs/PLAN-online-loop.md`、`tools/{parity*,review_parity,functest_go}.py`；`static.go` 去掉 `/legacy` 与 `/usage`；顶栏与命令面板去掉「旧版」，404 只留回首页 | 受控文件 293 → 225；go build/vet/test、web typecheck/lint/test/build 全绿 |
+| SQLite 事件库 | `go/internal/db`：modernc.org/sqlite（纯 Go），WAL、`schema_migrations`、`events(id,day,uid,kind,topic_id,meta,created_at)` + 3 个索引；`api.Routes` 用 `statusRecorder` 对白名单 POST 且 <400 记事件；`/api/admin/db` 与后台概览「事件库（SQLite）」卡片 | `go test ./internal/db`；临时服务 agent 调用后 `vibe.db` 出现 `agent` 事件；`docs/DATABASE.md` |
+| Agent 应用 | `POST /api/agent/plan`：模型 JSON 决定工具（due_list / topic_list / stats / search，全部只读），Go 执行回填，最多 4 次工具、5 轮；返回 answer + steps + elapsedMs；首页「学习顾问」卡片展示建议与工具轨迹 | 本地账号模式实测：11 秒、调用 due_list → topic_list → stats，输出中文排程建议；`docs/AGENT.md` |
+| CI/CD | `release.yml`（tag v*：构建 linux/amd64 静态二进制 + 前端 → tar.gz + sha256 → GitHub Release；另构建并推送 ghcr.io 镜像）；`uptime.yml`（每 30 分钟探 `/healthz`）；`docs/CICD.md`；服务器 `deploy.sh` + `vibe-deploy.service/timer`（拉取式 CD，校验、替换、健康检查、失败回滚）+ `vibe-backup.service/timer`（每日 03:17） | 定时器已启用；tag v0.5.0 触发 release 后由服务器自动拉取验证（见下一节） |
+| 版本 | `/healthz` version 0.5-go | — |

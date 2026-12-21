@@ -3,9 +3,9 @@ import { createTourSampleTopic, TOUR_SAMPLE_ID } from "./sampleTopic";
 import { TOUR_STEPS } from "./tour-steps";
 
 describe("使用向导步骤配置", () => {
-  it("共 8 步，每步都有唯一 id、路由、锚点与清晰文案", () => {
-    expect(TOUR_STEPS).toHaveLength(8);
-    expect(new Set(TOUR_STEPS.map((step) => step.id)).size).toBe(8);
+  it("共 9 步，每步都有唯一 id、路由、锚点与清晰文案", () => {
+    expect(TOUR_STEPS).toHaveLength(9);
+    expect(new Set(TOUR_STEPS.map((step) => step.id)).size).toBe(9);
     for (const step of TOUR_STEPS) {
       expect(step.route.startsWith("/")).toBe(true);
       expect(step.selector).toMatch(/^\[data-tour="[a-z-]+"\]$/);
@@ -18,9 +18,9 @@ describe("使用向导步骤配置", () => {
   it("话题相关步骤统一指向内置示例话题，其余步骤覆盖首页、体系与看板", () => {
     const routes = TOUR_STEPS.map((step) => step.route);
     expect(routes[0]).toBe("/");
-    expect(routes.slice(1, 6).every((route) => route === `/topic/${TOUR_SAMPLE_ID}`)).toBe(true);
-    expect(routes[6]).toBe("/systems");
-    expect(routes[7]).toBe("/dashboard");
+    expect(routes.slice(1, 7).every((route) => route === `/topic/${TOUR_SAMPLE_ID}`)).toBe(true);
+    expect(routes[7]).toBe("/systems");
+    expect(routes[8]).toBe("/dashboard");
 
     const selectors = TOUR_STEPS.map((step) => step.selector);
     expect(selectors).toContain('[data-tour="ask-box"]');
@@ -29,6 +29,7 @@ describe("使用向导步骤配置", () => {
     expect(selectors).toContain('[data-tour="followup"]');
     expect(selectors).toContain('[data-tour="quiz-button"]');
     expect(selectors).toContain('[data-tour="doubt-button"]');
+    expect(selectors).toContain('[data-tour="loop-bar"]');
     expect(selectors).toContain('[data-tour="systems-create"]');
     expect(selectors).toContain('[data-tour="dashboard-stats"]');
   });

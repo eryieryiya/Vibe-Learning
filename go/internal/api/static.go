@@ -4,20 +4,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 )
 
-// 静态服务的分工：
+// 静态服务：
 //
-//	/            → web/dist（React 产物）；找不到文件就回退 dist/index.html，SPA 深链可直接打开
-//	/legacy/...  → 仓库根的旧前端（index.html + js/ + css/ + vendor/），HTML 里的绝对资源路径改写成 /legacy/...
-//	/usage       → 仓库根的 USAGE.md
-//	/api/...     → 没注册上的路径直接 404 JSON，不进 SPA 回退
-//
-// web/dist 不存在或里面没有 index.html 时，根路径整体退回旧行为（仓库根当静态根、缺文件 404），
-// 保证迁移期服务不中断。dist 是否可用每次请求都重新判断，目录什么时候落地都能自动接上。
+//	/        → web/dist（React 产物）；找不到文件就回退 dist/index.html，SPA 深链可直接打开
+//	/api/... → 未注册的路径直接 404 JSON，不进 SPA 回退
 
 func (s *Server) staticHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -34,23 +28,8 @@ func (s *Server) staticHandler() http.Handler {
 				"error": "method_not_allowed", "message": "静态资源只接受 GET / HEAD"})
 			return
 		}
-		switch {
-		case p == "/legacy" || strings.HasPrefix(p, "/legacy/"):
-			s.serveLegacy(w, r)
-		case p == "/usage" || p == "/usage/":
-			s.serveUsage(w, r)
-		default:
-			s.serveApp(w, r)
-		}
+		s.serveApp(w, r)
 	})
-}
-
-// webRoot：旧前端所在的仓库根。
-func (s *Server) webRoot() string {
-	if s.WebDir != "" {
-		return s.WebDir
-	}
-	return "."
 }
 
 // distReady：dist 可用的判据是「目录里有 index.html」。
@@ -91,57 +70,10 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
 		serveBytes(w, r, "index.html", b, false)
 		return
 	}
-	b, ok := readRegular(filepath.Join(s.webRoot(), filepath.FromSlash(rel)))
-	if !ok {
-		http.NotFound(w, r)
+	if !s.distReady() {
+		http.Error(w, "前端产物未就绪：请先在 web/ 下执行 npm run build", http.StatusServiceUnavailable)
 		return
 	}
-	serveBytes(w, r, rel, b, false)
-}
-
-// legacyAssetRe：只改写 index.html 里的静态资源引用；/api/... 与 /usage 原样保留。
-var legacyAssetRe = regexp.MustCompile(`(?i)\b(href|src)\s*=\s*(["'])/(vendor|css|js)/`)
-
-// serveLegacy：/legacy 与 /legacy/ 给改写后的旧页面，其余按 js/、css/、vendor/ 三类从仓库根取。
-func (s *Server) serveLegacy(w http.ResponseWriter, r *http.Request) {
-	root := s.webRoot()
-	rest := strings.TrimPrefix(r.URL.Path, "/legacy")
-	if rest == "" || rest == "/" || rest == "/index.html" {
-		b, ok := readRegular(filepath.Join(root, "index.html"))
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		html := legacyAssetRe.ReplaceAll(b, []byte(`${1}=${2}/legacy/${3}/`))
-		serveBytes(w, r, "index.html", html, false)
-		return
-	}
-	rel, ok := cleanRel(rest)
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	switch {
-	case isUnder(rel, "js"), isUnder(rel, "css"), isUnder(rel, "vendor"):
-		b, ok := readRegular(filepath.Join(root, filepath.FromSlash(rel)))
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		serveBytes(w, r, rel, b, false)
-	default:
-		http.NotFound(w, r)
-	}
-}
-
-// serveUsage：旧页面顶栏的「用法」链接。
-func (s *Server) serveUsage(w http.ResponseWriter, r *http.Request) {
-	b, ok := readRegular(filepath.Join(s.webRoot(), "USAGE.md"))
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	serveBytes(w, r, "USAGE.md", b, false)
 }
 
 // cleanRel：URL 路径 → 相对根目录的干净路径。穿越、盘符、绝对路径一律拒绝。

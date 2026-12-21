@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"vibe-learning/internal/api"
+	"vibe-learning/internal/db"
 	"vibe-learning/internal/store"
 )
 
@@ -72,7 +73,7 @@ func main() {
 	}
 
 	st := store.New(root)
-	srv := api.New(st, "0.3-go", model)
+	srv := api.New(st, "0.5-go", model)
 	srv.LLMBase = env("VIBE_LEARNING_BASE_URL", "https://opencode.ai/zen/go/v1")
 	srv.WebDir = env("VIBE_LEARNING_WEB", "")
 	if srv.WebDir == "" {
@@ -82,9 +83,22 @@ func main() {
 			srv.WebDir = filepath.Dir(root)
 		}
 	}
+	srv.SeedDir = env("VIBE_LEARNING_SEED", "")
+	if srv.SeedDir == "" {
+		cand := filepath.Join(filepath.Dir(root), "seed")
+		if fi, err := os.Stat(filepath.Join(cand, "topics")); err == nil && fi.IsDir() {
+			srv.SeedDir = cand
+		}
+	}
 	srv.DistDir = env("VIBE_LEARNING_DIST", "")
 	if srv.DistDir == "" {
 		srv.DistDir = inferDistDir(srv.WebDir)
+	}
+	if d, err := db.Open(filepath.Join(root, "vibe.db")); err == nil {
+		srv.DB = d
+		log.Printf("[db] sqlite %s (WAL)", filepath.Join(root, "vibe.db"))
+	} else {
+		log.Printf("[db] 打开失败，事件记录停用：%v", err)
 	}
 
 	log.Printf("[go] http://%s  data=%s  web=%s  dist=%s  topics=%d", addr, root, srv.WebDir, srv.DistDir, st.CountTopics())

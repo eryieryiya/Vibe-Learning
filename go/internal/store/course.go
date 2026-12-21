@@ -135,12 +135,12 @@ func (s *Store) CourseView(course map[string]any) map[string]any {
 		edges = []any{}
 	}
 	out := map[string]any{
-		"id":     course["id"],
-		"title":  course["title"],
-		"nodes":  nodes,
-		"edges":  edges,
+		"id":      course["id"],
+		"title":   course["title"],
+		"nodes":   nodes,
+		"edges":   edges,
 		"learned": learned,
-		"total":  len(nodes),
+		"total":   len(nodes),
 	}
 	if v, ok := course["summary"]; ok {
 		out["summary"] = v

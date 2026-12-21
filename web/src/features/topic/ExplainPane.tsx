@@ -569,7 +569,7 @@ export function ExplainPane(props: { topicId: string }) {
       </div>
 
       {/* 闭环条：学 / 验 / 测 / 记 / 复 */}
-      <div className="flex flex-wrap gap-1.5 border-t border-border px-4 py-2" aria-label="学习闭环">
+      <div className="flex flex-wrap gap-1.5 border-t border-border px-4 py-2" aria-label="学习闭环" data-tour="loop-bar">
         {loopChips.map((chip) => (
           <button
             key={chip.key}

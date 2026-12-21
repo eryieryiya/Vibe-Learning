@@ -19,11 +19,13 @@ RUN apk add --no-cache ca-certificates tzdata wget \
 WORKDIR /app
 COPY --from=gobuild /out/vibe-learning /app/vibe-learning
 COPY --from=web /src/web/dist /app/web/dist
+COPY seed /app/seed
 RUN mkdir -p /data && chown -R app:app /app /data
 USER app
 ENV VIBE_LEARNING_HOME=/data \
     VIBE_LEARNING_WEB=/app \
     VIBE_LEARNING_DIST=/app/web/dist \
+    VIBE_LEARNING_SEED=/app/seed \
     GO_ADDR=0.0.0.0:8770
 EXPOSE 8770
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \

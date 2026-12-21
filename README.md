@@ -3,6 +3,7 @@
 **问一句，AI 边讲边画；读完闭卷重建，再讲给别人听。**
 
 [![ci](https://github.com/eryieryiya/Vibe-Learning/actions/workflows/ci.yml/badge.svg)](https://github.com/eryieryiya/Vibe-Learning/actions/workflows/ci.yml)
+[![release](https://github.com/eryieryiya/Vibe-Learning/actions/workflows/release.yml/badge.svg)](https://github.com/eryieryiya/Vibe-Learning/actions/workflows/release.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 在线体验：<http://203.0.113.10:8081>（游客每天 3 次生成，单篇约 50 秒；当前为 HTTP 单端口）
@@ -12,516 +13,88 @@
 | | |
 |---|---|
 | 讲解 | 模型只产出结构（节点、连线、分页），坐标与排版由本地代码计算；第 k 页只显示讲到的那部分，图随讲解生长 |
-| 记得住 | 每页随堂检验、闭卷重建（逐页评分列漏点）、讲一遍（模型扮听众追问并报缺口）；缺口自动变成疑点 |
-| 可上线 | Go 后端 + React 19 前端；游客与邮箱账号、按账号隔离数据、每日额度、IP 限速与全站上限、管理后台与审计、PWA |
-| 数据归你 | 本机 JSON + Markdown，导出、备份、导入；单个 Go 二进制，`docker compose up -d --build` 一键部署 |
+| 记得住 | 每页随堂检验、闭卷重建（逐页评分报漏点）、讲一遍（模型扮听众追问并报缺口）；缺口自动变成疑点 |
+| 学习顾问 | 只读 tool-calling：模型自己决定查「到期/话题/统计/搜索」，把工具轨迹与最终建议一起返回 |
+| 数据归你 | 内容是可导出的 JSON + Markdown；账号事件进 SQLite；一个二进制 + `docker compose up -d --build` 即可上线 |
 
-规模：Go 约 9.5k 行、前端约 19.5k 行 TS/TSX；`/api` 接口 60+；vitest 126 项、Go 单元测试、Python 回退回归 225 项与双栈对拍。
+## 能力对应（求职岗位）
+
+| 方向 | 项目里的落点 | 位置 |
+|---|---|---|
+| 前端全栈 | React 19 + TypeScript + Tailwind + shadcn/ui、三栏工作台与移动端、PWA、离线示例话题与 9 步向导 | `web/src/` |
+| 后端全栈 | Go 标准库 HTTP 服务，60+ 接口；账号/游客、PBKDF2 口令、会话、按账号隔离数据、每日额度、IP 限速与全站上限、管理员后台与审计日志 | `go/internal/api/`、`go/cmd/` |
+| 数据库管理 | SQLite（纯 Go 驱动、WAL、`schema_migrations` 版本化迁移、索引），记录行为事件并做聚合查询；JSON 文档存储负责内容与原子写 | `go/internal/db/`、`docs/DATABASE.md` |
+| Agent 应用 | `/api/agent/plan`：模型输出 JSON 决定调用哪个只读工具，Go 执行并回填，最多 4 轮；返回结构化轨迹供界面展示 | `go/internal/api/agent.go`、`docs/AGENT.md` |
+| 自动化运维 | GitHub Actions：lint/typecheck/测试/构建 + 打 tag 自动发 Release 与 GHCR 镜像；服务器 systemd 常驻、定时器自动拉取发布、每日备份、/healthz 巡检 | `.github/workflows/`、`docs/CICD.md` |
+| 工程质量 | Go 单测（口令、限流、迁移、种子）、vitest 126 项、ESLint 0 warning、typecheck、CI 四道门 | `go/**/*_test.go`、`web/src/**/*.test.ts` |
+
+规模：Go 约 10k 行、前端约 19.6k 行 TS/TSX。
 
 ## 架构
 
 ```
-React 19 SPA (web/) ── /api ──▶ Caddy (HTTPS) ──▶ Go :8770 ──▶ OpenAI 兼容模型（生成 / 评分 / critic）
-                                                   │
-             data/u/<uid>/{topics,concepts,courses,notes,...}   ← 每个账号一份
-             data/{users,sessions,usage,ipusage}.json           ← 账号、会话、额度、IP 限速
+React 19 SPA (web/) ── /api ──▶ Caddy / nginx / systemd ──▶ Go :8770/:8081 ──▶ OpenAI 兼容模型（生成 / 评分 / critic / agent）
+                                                                │
+                      data/u/<uid>/{topics,concepts,courses,notes}   ← 每个账号一份（JSON + Markdown）
+                      data/{users,sessions,usage,ipusage,admin-audit}.json|jsonl
+                      data/vibe.db（SQLite, WAL）← 行为事件：ask / checkpoint / rebuild / lecture / agent ...
 ```
 
-部署（HTTPS、备份、管理员、限流）见 [docs/DEPLOY.md](docs/DEPLOY.md)；本机开发与运行见下。
+- 模型只出结构，坐标与分页由 Go 侧的确定性布局计算；前端用 SVG 渐进显影。
+- 生成 → 随堂检验 → 闭卷重建 → 讲一遍 → 疑点 → 复习（FSRS 排期）构成闭环。
+- 部署：`docs/DEPLOY.md`；CI/CD：`docs/CICD.md`；数据库：`docs/DATABASE.md`；Agent：`docs/AGENT.md`。
 
-## 跑起来
+## 本机跑起来
 
-依赖三件：
-
-| 依赖 | 这台机器实测 | 用途 |
-|---|---|---|
-| Go 后端 | 仓库自带 `bin/vibe-learning.exe` | 全部接口与静态页面（8770） |
-| Python 3.9+ | 3.11.15（纯标准库，无需 pip install） | 守护进程 `daemon.py`；回退引擎 `server.py` |
-| 一个 API key | `VIBE_LEARNING_API_KEY`，或写在 `data/config.json` | 模型出口 |
-
-模型调用走 OpenAI 兼容接口（默认 `https://opencode.ai/zen/go/v1`），运行不再需要安装 pi 或 Node 运行时；Node 只在开发与重新构建前端时需要。
-优先级：环境变量 `VIBE_LEARNING_API_KEY` → `data/config.json` 的 `api_key` → 旧的 `~/.pi/agent/auth.json`（只读兼容）。
-
-```json
-// data/config.json
-{ "backend": "http", "base_url": "https://opencode.ai/zen/go/v1", "api_key": "***" }
-```
-
-Go 后端只走 http 通道；旧的 `PI_BACKEND=pi` 只在回退到 `server.py` 时可用。
-
-双击 `start.bat`（直接跑 Go 后端），或双击 `启动 Vibe-Learning.vbs`（由 `daemon.py` 守护 `bin/vibe-learning.exe`）。命令行：
+需要 Go 1.25、Node 22。前端先构建一次，后端会直接服务 `web/dist`。
 
 ```bash
-bin/vibe-learning.exe          # Go 后端，默认 http://127.0.0.1:8770
-python daemon.py           # 带守护：崩了自动重启、每日复检、到期提醒
-python server.py           # 回退：Python 引擎（需 VIBE_LEARNING_ENGINE=python 交给 daemon）
+cd web && npm ci && npm run build && cd ..
+cd go && go build -o ../bin/vibe-learning.exe ./cmd/vibe-learning && cd ..
+# 本机单用户模式（不设 VIBE_LEARNING_AUTH 即为关闭）；模型 key 放环境变量或 data/config.json 的 api_key
+VIBE_LEARNING_HOME=./data VIBE_LEARNING_API_KEY=*** ./bin/vibe-learning.exe
+# 打开 http://127.0.0.1:8770 ，健康检查 /healthz
 ```
 
-前端工程在 `web/`（Vite + React 19 + TypeScript + Tailwind CSS + shadcn/ui），构建产物 `web/dist` 由 Go 后端直接服务；旧版原生前端完整保留在 `/legacy`。只有开发或重新构建前端时才需要 Node：
+账号模式（游客/注册/额度/管理后台）：启动时加 `VIBE_LEARNING_AUTH=1`，第一个管理员用
+`./bin/vibe-learning.exe -create-admin` 或在 `.env` 里给 `VIBE_LEARNING_ADMIN_EMAIL / PASSWORD`。
+新游客会从 `seed/` 复制两篇示例话题（见 `go/internal/api/seed.go`）。
 
-```bash
-cd web
-npm install
-npm run dev        # http://127.0.0.1:5173，/api 与 /healthz 代理到 8770
-npm run build      # 类型检查 + 产出 web/dist
-npm test           # Vitest 单元测试
-npm run typecheck
-npm run lint
-```
-
-浏览器打开后，左边写问题，点「画给我看」。**实测 64.5 秒**（deepseek-v4.1-flash，4 页正文 + 3 道题，未触发文风改写）；
-命中文风自检那一轮（命中 ≥4 处）会再串一次整篇重写，实测 111 秒。慢的主因是生成和重写各是一次完整的模型调用。
-
-## 换模型
-
-环境变量，不改代码：
+常用环境变量：
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `PI_PROVIDER` | `opencode-go` | provider（回退引擎用） |
-| `PI_MODEL` | `opencode-go/deepseek-v4.1-flash` | 换 `glm-5.3` 等更强模型可提升排版质量 |
-| `PI_TIMEOUT` | `120` | 生成超时（秒） |
-| `PI_GRADE_MODEL` | `opencode-go/glm-5.3` | 评分用的模型 |
-| `PI_GRADE_TIMEOUT` | `30` | 评分超时，超了自动换备用模型 |
-| `PI_GRADE_FALLBACK` | 空（= 生成模型） | 评分备用模型；留空就用 `PI_MODEL` |
-| `PI_CRITIC_MODEL` | `opencode-go/glm-5.3` | 质量核查用的模型（建议与生成不同） |
-| `QUALITY_MODE` | `review` | `off` 关掉核查 |
-| `QUALITY_ASYNC` | `1` | 设 `0` 让核查同步跑（阻塞 ask 返回，只用于调试） |
-| `PI_CONCURRENCY` | `2` | 同时最多几个模型调用 |
-| `PI_CLI` | 自动探测 | 显式指定 `cli.js` 路径，探测失败时用 |
-| `PORT` | `8770` | 端口 |
-| `VIBE_LEARNING_HOME` | `<项目>/data` | 数据目录（默认随代码） |
+| `VIBE_LEARNING_HOME` | `data` | 数据根目录 |
+| `VIBE_LEARNING_API_KEY` / `OPENCODE_GO_API_KEY` | — | 模型 key；也可写 `data/config.json` 的 `api_key` |
+| `VIBE_LEARNING_BASE_URL` | `https://opencode.ai/zen/go/v1` | OpenAI 兼容接口地址 |
+| `VIBE_LEARNING_AUTH` | 关 | `1` 开启账号模式 |
+| `VIBE_LEARNING_SEED` | `../seed`（存在时） | 新用户示例来源 |
+| `VIBE_LEARNING_GUEST_QUOTA` / `USER_QUOTA` | 3 / 20 | 每个账号每天生成次数 |
+| `VIBE_LEARNING_GUEST_PER_IP` / `GEN_PER_IP` / `DAILY_CAP` | 3 / 10 / 0 | 每 IP 每天建游客/生成次数、全站每日上限（0 不限） |
 
-旧变量名 `VIBE_PI_*` 仍被兼容读取（新名优先），不必改脚本。
+## 测试
 
 ```bash
-set PI_MODEL=opencode-go/glm-5.3 && start.bat
+cd go && go vet ./... && go test ./...
+cd web && npm run typecheck && npm run lint && npm test && npm run build
 ```
 
-## 它怎么工作
+## 目录
 
 ```
-你的问题
-  └─ POST /v1/chat/completions（stream）  system=画法规范
-       └─ 模型只输出结构：nodes(rank/order) / edges / steps
-            └─ 本地做分层布局 + 画成 SVG（模型不碰坐标）
-                 └─ 每翻一页，只高亮该页 focus 的子集，未讲到的节点不出现
+go/                 Go 后端：cmd/vibe-learning（入口）、internal/{api,db,store,generate,llm,fsrs,spec}
+web/                React 前端：src/{pages,features,components,stores,lib,types}、public（PWA 图标与 sw）
+seed/               新用户示例话题（topics + concepts）
+docs/               DEPLOY.md / CICD.md / DATABASE.md / AGENT.md
+tools/              admin.py（管理员维护）、backup-data.sh（备份）
+.github/workflows/  ci.yml（测试与构建）、release.yml（Release + GHCR）、uptime.yml（定时巡检）
+Dockerfile, docker-compose.yml, Caddyfile, .env.example
 ```
 
-四个刻意的设计取舍：
-
-0. **模型不决定坐标。** 它只说"这是第几列、列内第几个"，列宽/列距/行距由代码算，同列统一框宽框高。所以同一份结构永远画出同一张图，也永远不会挤在一起。老记录（只有 x/y）会按连线推导层级后重排。
-1. **模型不写 SVG，只写结构。** 让模型直接产 SVG，字会溢出、箭头会压框、每次排版都不一样。这里模型给坐标与关系的 JSON，几何由本地代码算——所以同一份 JSON 永远画得一样。
-2. **渐进显影。** 第 k 页只画前 k 页提到过的节点与连线，图随讲解生长。这是「边讲边画」的字面实现，也避免了"整图先摆出来抢注意力"。
-3. **标签避让。** 箭头文字从曲线中点附近起试，沿法线偏移，既避开方框也避开已放好的其他标签。
-4. **连线不穿框。** 跨两列的线若会穿过中间的方框，就改走上方或下方的横向通道。箭头端点裁到边框上，箭尖贴边，不会被框遮住。
-
-## 自动评分
-
-复盘不再靠自评。答完点「交卷看评价」，模型对照参考答案判分，回来的是**分数 + 漏了什么 + 错在哪**：
-
-```
-3 分 · 对 · 下次 7 天后复盘
-2 分 · 部分 · 漏了「能量摊薄」「昼夜长短变化」· 纠正：说了倾斜但没说倾斜怎么变成得热差异
-```
-
-评分标准写死在提示词里（rubric v1），四条硬规则防冤案：答得比参考答案更详细但正确必须 3 分；
-空白答案不打模型直接 0 分；只判机制不判表达；每条扣分必须落到具体一句。
-
-模型挂了或超 30 秒，自动换备用模型再试一次；还不行就退到自评三按钮。
-你点「我自己判断」覆盖时记 `override: true`——这些样本是以后校准 rubric 的唯一依据。
-
-全流程实证（同一道题，四个答案）：
-
-| 作答 | 得分 | 耗时 |
-|---|---|---|
-| 空白 | 0（未调模型） | 0.0s |
-| 「因为离太阳有远有近」 | 1 · 错，漏 3 条 | 9.4s |
-| 「因为地轴是斜的，所以照得不一样」 | 2 · 部分 | 9.6s |
-| 完整说清高度角 + 昼长 | 3 · 对 | 9.7s |
-
-## 质量核查（critic 子代理）
-
-生成完成后，另一个**独立调用**（glm-5.3，与生成模型不同）拿到的只有问题与文字——不看图、不看生成过程，
-按 fact / logic / vague / offtopic 四级挑错，只报问题不夸奖。有 fact 或 logic 级问题就让生成模型**只改被点名的页**，
-结构一律不动，改完挂 ⚠ 徽章；没有问题挂 ✓。
-
-实测：故意写一篇「四季是因为地球离太阳远近」的错稿，critic 抓出 4 条：
-
-```
-[fact]  冬天离太阳远所以冷  → 远近只差约 3%，主因是地轴倾斜
-[fact]  七月地球离太阳最近  → 近日点在一月初，七月落在远日点
-[fact]  这个规律在所有行星都成立 → 天王星轴倾角 98°，成因完全不同
-[logic] 知道轨道位置就能算出季节 → 前提已被推翻，且南北半球相反
-```
-
-然后自动把第一页重写成正确版本（23.5°、直射点往返、近日点在一月）。整轮 31 秒。
-
-前端每 3 秒轮询一次状态，最多 1 分钟；超时显示「核查超时」，失败显示「核查失败」，
-**绝不会停在「核查中」**。
-
-## 设置（策略由用户决定）
-
-`data/settings.json`，或在界面点「设置」改，**改完立即生效，不用重启**：
-
-- **复盘节奏**：三种表现各自的首次间隔、2 分的每次倍数、难度系数的初始值/下限/扣减、间隔上限
-- **评分**：开关、超时、模型
-- **核查**：模式（`review` / `off`）、是否自动修订、模型
-- **生成**：模型、超时
-
-另有 `POST /api/schedule`：复盘结束时可以直接指定「明天 / 3 天后 / 一周 / 一个月 / 自选日期」，
-不受系统建议约束——系统只提供建议，决定权在你。
-
-越界值会被夹回并给出提示；未知字段忽略，不会把配置写坏。
-
-## 页数
-
-提示词里写的是 2–6 页，但第一版**十条全是 4 页**，问题出在我给的句式埋了雷：
-"第一页…中间每页…最后一页" 读出来就是 1+N+1；再加上"节点 3–8 个、每页 focus 1–4、必须全覆盖"，
-7–8 个节点除以每页 2 个，正好落在 4 页。两个约束一夹，页数就锁死了。
-
-改法是两条：把"页数由内容决定"写成判定标准（一页只讲一个变化，两页讲同一件事就合并），
-并允许用户在设置里把页数钉死（`generate.pages` = `auto` 或 2–6）。
-
-改后实测：惯性 3 页 / TCP 三次握手 4 页 / 疫苗多针 4 页；钉 5 页 → 潮汐 5 页，钉 2 页 → 电压 2 页。
-
-## v2 新增：追问、检索、笔记、公式、守护
-
-### 追问：在原图上长出新内容
-
-同一篇里继续问，模型只返回**补丁**（加节点/加边/加页/改文字），服务端硬性拒绝删结构和超大改动：
-
-| 情况 | 处理 |
-|---|---|
-| 新增 1–3 节点 + 1–3 页 | 合并，节点标 `origin: t2` 指出它来自第几问 |
-| 只想问细节、不用动图 | 返回 `chat_only`，只给文字回答，不硬加节点 |
-| 换了个主题 | 返回 `out_of_scope`，追问窗里给两个按钮：「去左边画新的」把这句搬进「画新的」框，「就要文字回答」强制只给文字 |
-| 改动超过现有节点一半 | 拒绝，建议新开 |
-| 你手改过的页 | 不被自动修订覆盖 |
-
-**画新的和追问分成两个窗口，各自负责一件事**：
-
-| 窗口 | 在哪 | 作用 |
-|---|---|---|
-| 画新的 | 左栏最上面 | 永远开一篇新话题，不碰当前打开的。`Ctrl+Enter` 触发 |
-| 追问 | 左栏「画新的」下面 | 只对当前这篇。`Enter` 发送，`Shift+Enter` 换行；没有打开的话题时是灰的 |
-
-想换话题就换窗口——不用在问句里写前缀，也不用先"退出"当前话题。
-
-侧栏下方一条时间线 `Q1 / Q2 / Q3`，点哪条只高亮那一问带来的改动。这是「追踪」的真正含义——
-每块内容都能回答「我为什么知道这个」。
-
-### 检索
-
-- 全文搜索：中文按**二元字组**建倒排（不用 FTS5 分词，那对中文几乎不可用）
-- 点结果直接跳到命中页
-- 点图上任意节点 → 列出这个概念在几篇里出现过、各在第几页
-- 看板：话题数/页数/待复习/答题数/质检分布/标签分布
-
-### 笔记文件树
-
-`data/notes/` 里是标准 Markdown，Obsidian / VS Code 直接打开：
-
-```
-frontmatter（标签·质检·下次复习）
-## 大纲
-## 1..n 分页正文（含 LaTeX）
-## 术语（[[双链]]）
-## 关系
-## 追问记录
-## 自测
-## 我的作答
-## 我的理解
-## 修订记录
-```
-
-`INDEX.md` 按学科标签分组。笔记在每次写入时自动同步，也可以在界面点「笔记 → 导出全部」。
-
-### Markdown + LaTeX
-
-vendor 目录自带 marked / KaTeX / DOMPurify（约 656 KB，不走 CDN）。
-渲染顺序是**先抽公式再进 Markdown**，否则 `$1/\lambda^4$` 里的下划线会被当成斜体吃掉。
-模型产出的 Markdown 先过 DOMPurify（禁 img/iframe/style 等），公式由本地 KaTeX 生成。
-
-### 守护与自启
-
-```
-daemon.py           守护进程：单实例、崩溃退避重启（1/2/5/10/30 秒）、每 20 秒探活 /healthz（连续 3 次失败才判定卡死）、日志按天轮转（留 7 天）
-/healthz            版本 / 运行时长 / 话题数 / 模型 / 数据目录 / 上次复检时间
-启动 Vibe-Learning.vbs    用 pythonw 无黑窗启动（可放进 shell:startup 开机自启）
-每日复检            每天 03:00 挑 10 篇查（最近改过的优先），重启后若超 24 小时会补跑
-```
-
-数据层同时加固：写入 `.tmp` 再 `os.replace`（断电不会留半个 JSON）；
-读到坏文件挪进 `corrupt/` 并跳过，不再让列表整页 500。
-
-## 体系学习：先有地图，再学单元
-
-问答模式解决「我现在不懂这个」，体系模式解决「我该学什么、我学到哪了」。
-
-侧栏点「体系」→ 填一个领域（可加学习目标）→ 20–40 秒生成一张**概念依赖图**：
-8–16 个概念，每个标出前置依赖，自动排成从左到右的层次。
-
-- 点**没学过的概念** → 现生成一篇讲解（会带上「前置已学概念」当上下文），生成完自动回链
-- 点**学过的概念** → 直接打开那篇
-- 节点边框颜色 = 掌握度：灰（未学）· 蓝（学过未测）· 红（薄弱）· 黄（巩固中）· 绿（已掌握）
-- 顶部显示进度与「建议下一步」：挑所有前置都已掌握、自身未学的那个
-
-掌握度按关联话题最近 3 次自测均分自动计算：≥2.5 绿，≥1.5 黄，其余红。
-
-**边界**：一个概念对应一篇话题（一期不做多对多）；体系只是地图，随时可以跳过某个节点直接问别的。
-
-
-
-
-
-
-### 分区滚动
-
-宽屏（≥1280）是应用壳模式：整屏固定，三块各自滚；三栏宽度随视口收放（左 17–20rem、右 19–26rem），中栏优先。
-
-| 区域 | 滚动行为 |
-|---|---|
-| 左侧栏 | 提问、查找、列表标题固定；**只有列表滚动** |
-| 画布 | 图超过可视高度时区域内部滚动，工具栏始终可见 |
-| 讲解 | 独立滚动，滚动条常驻，底部有渐隐提示 |
-| 弹窗 | 头尾固定，正文滚动，页脚永远看得见 |
-
-窄屏（≤1599）改为单列，整页滚动，不再套内滚动。
-
-键盘：`PageUp` / `PageDown` 翻讲解区。
-
-## 前端结构：React 单页应用（`web/`），旧版在 `/legacy`
-
-界面已迁移到 Vite + React 19 + TypeScript + Tailwind CSS + shadcn/ui，构建产物在 `web/dist`，由 Go 后端在 `/` 提供并带 SPA 回退（深链 `/topic/:id` 可直接打开）。旧版原生前端（`index.html` + `js/` + `css/` + `vendor/`）整体保留在 `/legacy`，迁移期可随时对照或回退；`web/dist` 缺失时根路径会自动回退到旧 `index.html`。
-
-```
-web/src/
-├── components/ui/      shadcn/ui 基础组件（Button / Dialog / Tabs / Command / Toast …）
-├── components/shell/   顶栏、三栏工作台、应用外壳与导航
-├── lib/api/            类型化 API 客户端（覆盖全部 GET / POST，错误规范化）
-├── lib/layout/         从 js/render.js 平移的布局与绘制纯函数（分层、连线绕行、标签避让、SVG）
-├── lib/markdown.ts     Markdown + LaTeX 渲染（先抽公式，DOMPurify 净化，KaTeX 本地渲染）
-├── stores/             zustand 状态：当前话题（画布 / 讲解 / 对话框）与外壳级 UI
-├── features/           话题画布、讲解与编辑、提问与追问、自测、疑点、笔记与概念卡、命令面板、向导
-└── pages/              首页、话题、体系、复习、看板、设置
-```
-
-设计系统用 CSS 变量定义纸色底、墨色文字、墨绿强调色、间距、圆角与深浅主题；标题字体 Noto Serif SC 600 按 unicode-range 子集打包（实测约 3.1 MB，低于 6 MB 预算），字体、图标与库全部进 `dist`，运行时不访问任何 CDN。
-
-使用向导采用聚光灯引导：8 步自动切换页面，滚动到目标并高亮真实界面元素，提示卡显示「这是什么 + 你可以怎么做」；话题步骤使用前端内置离线示例话题 `__tour_sample__`，不请求、不写入后端数据。首次进入自动播放，跳过后不再自动弹出；顶栏罗盘、首页和设置页都能重看，关闭时恢复打开前的路由与滚动位置。
-
-测试与检查都在 `web/` 下跑：
-
-```bash
-npm test           # Vitest：布局算法、请求闸门、Markdown 净化、搜索聚合、排期逻辑、向导步骤与高亮定位、外壳路由等
-npm run typecheck  # tsc --noEmit
-npm run lint       # ESLint
-npm run build      # 类型检查 + vite build → web/dist
-```
-
-旧版模块（`js/core.js`、`js/tour.js`、`js/app.js`、`js/views.js` 等）仍在仓库里，只在 `/legacy` 下加载；模块语法体检仍可用 `node --check`（`js/package.json` 声明 `type: module`）。
-
-
-
-## 备份与恢复
-
-看板 →「备份」。每次打包 **话题 + 体系 + 笔记 + 设置** 成一个 zip，存在 `data/backups/`。
-
-- 「立即备份」生成一份，列表显示时间、大小、内容数量
-- 「恢复」用选中的备份覆盖同名文件；**不会删除备份里没有的内容**，所以不会误伤新写的东西
-- 只接受 `vibe-YYYYMMDD-HHMMSS.zip` 这种名字，且解压时拒绝带 `..` 的路径（防 zip slip）
-
-建议养成习惯：大改之前先点一次备份。
-
-## 搜索：按篇聚合
-
-搜到的内容原来一处一条，同一篇命中五页就刷五条。现在按篇合并：
-
-```
-搜索：哈希（2 篇 / 2 处）
-《哈希表：算出来的位置》  第 1 页  第 2 页  · 把键算成数组下标…
-```
-
-点某个页码直接跳到那一页。
-
-## 增删改查与分页
-
-| 动作 | 在哪做 | 说明 |
-|---|---|---|
-| 增 | 提问框 / 追问 / 体系节点 / 疑点 / 笔记 | 生成后自动落盘 |
-| 删 | 列表项悬停的 `×` | 进回收站，可恢复或彻底删除；连带清掉课程回链与笔记 |
-| 改 | 正文「编辑 / 润色 / 修订记录」；「信息」改标题与标签 | 改动都进 edits，可回看 |
-| 查 | 搜索框、概念跳转、看板、Ctrl+K | 全文按二元字组索引 |
-
-列表每页 20 条，底部显示 `1 / N · 共 M 条`，搜索结果同样分页。
-
-首页还会给一条「今天练这个」：优先挑上次答错的，其次挑逾期最久的，再次挑今天到期的。
-
-## 学习计划：节奏由你选
-
-设置 →「学习计划」，四件事都可自选：
-
-| 项 | 可选 |
-|---|---|
-| 节奏 | 自动（按表现算）/ 轻松 3·7·16·35·60 / 稳步 1·3·7·15·30·60 / 密集 1·2·4·8·16·32 / 自定义（自己填间隔序列） |
-| 到期提醒 | 开或关 |
-| 提醒时间 | 每天几点，例如 08:30 |
-| 提醒日 | 周一…周日可单独勾，例如只留工作日 |
-
-选了固定节奏后，排期不再由算法浮动：第 n 次复习就取序列里第 n 个间隔；
-答错（≤1 分）退回上一档，不再继续拉长。想让某篇单独改，讲解区「复习安排」里手动指定。
-
-提醒是 Windows 气泡通知，由守护进程在设定时间检查到期清单后弹出，不需要你开着浏览器。
-
-## 周报
-
-看板里点「生成本周周报」，或在每周一 08:00 由守护进程自动生成。内容：这周新学几篇、答题几次、
-到期没复习的、未决疑点（超 14 天会标出来）、该回头补的，最后一句该干什么。
-文件落在 `data/reports/week-YYYY-MM-DD.md`。
-
-## 疑点与整理：两个新闭环
-
-**疑点**是一等对象。任何「没讲清、拿不准、答错」都会留下来，变成一条待办。
-
-四条来源：模型自述不确定（生成时 `unsure` 字段）、核查报的事实/含糊问题、自测 ≤1 分、你手动标记。
-每条疑点绑定话题与页码，状态为 未决 → 追查中 → 已解决 / 存疑保留 / 已排除。
-**解决必须写结论**，不写不让关。有未决疑点的话题不算「掌握」，即使自测满分。
-
-入口：讲解区「疑点」按钮（带未决计数）、首页「未决疑点」卡片、看板统计。
-
-**整理**是定时把散点收敛成结构：每周日 04:00 扫描全部话题，把同一术语汇成概念卡
-（`data/notes/concepts/*.md`），并检测「同一术语在不同篇里说法不一致」——
-发现冲突自动建疑点。也可以手动跑 `python organize.py`。
-
-## 文风：按「活人感写作」规则约束正文
-
-讲解正文的写法参考了开源项目 [KKKKhazix/human-writing](https://github.com/KKKKhazix/human-writing)（MIT）。
-原项目面向知乎、公众号这类长帖，这里只取与「去 AI 腔」直接相关的硬约束，并按讲解文重写：
-
-- 判断直接说，禁止翻案腔（不是A而是B、不在于A而在于B、你以为…其实…、表面…实际…）及其变体
-- 句子先给主干，再补条件与原因；一句话三个「的」就重写
-- 长短句要错开，不要每段都用一句短判断收尾
-- 不用破折号，冒号只用于引出原话或公式
-- 不用路标词（值得注意的是、换句话说、本质上、说白了、先说结论、综上）与汇报黑话（赋能、抓手、底层逻辑、颗粒度）
-- 同构排比最多两项
-- 讲完就停，结尾不升华
-
-生成后程序会自检：命中 4 处以上自动重写一轮（只改正文，结构不动），并把命中数记在 `spec.style` 里。
-老文章可以在讲解区点「润色」手动跑一次。
-
-## 安全
-
-只监听 `127.0.0.1`，但仍有两道闸门，因为**本机端口对所有网页可见**。Go 后端与 Python 回退引擎规则一致，分别实现在 `go/internal/api/security.go` 与 `server.py`：
-
-- 写请求（POST / PUT）必须是 `Content-Type: application/json`，否则 415。这条挡的是 `text/plain` 跨站 POST，它不触发 CORS 预检，任何网页都能发，能定向烧掉你的额度。
-- `Origin` 只放行 `127.0.0.1` / `localhost` / `::1`，其余 403（命令行工具不带 Origin，照常放行）。
-- 页面带 `CSP frame-ancestors 'none'` + `X-Frame-Options: DENY`，防点击劫持；`nosniff`、`no-referrer`。
-
-两个引擎都有测试真的去打这三个口子：`tools/functest_go.py` 第 0 组（Go，需先启动 8770），`selfcheck.py` 第 6 组（Python，自己起临时服务）。
-
-## 导出
-
-导航栏「存 PNG」出 2 倍图，「存 SVG」出矢量；文件名带标题与页码（`光合作用-p3.png`）。
-
-## 失败重试
-
-模型吐了不可解析的 JSON、或有效节点少于 2 个时，把错误原文回喂让它重来一次，响应里 `attempts` 会告诉你用了几次。坐标越界这类小毛病仍由本地修复，不重试——不值得为它多花 16 秒。
-
-## 讲解、笔记、复盘
-
-这三件事是让它从"看图工具"变成"学习工具"的关键。
-
-**逐页详解。** 模型除了图上的短标签，还要给每页正文（150–320 字，讲因果与易错点）和 2–4 条要点。
-读的时候图在左、讲解在右（窗口窄时自动叠到图下面）。老记录没有详解的，点「补详解」按现有骨架补写，不改结构。
-
-**笔记。** 「笔记」按钮把整篇拼成 Markdown：分页讲解、术语表、关系、自测题与答案，可下载 `.md`。
-「写下我的理解」会把你的复述追加到笔记末尾——自己写一遍，比再看一遍有用。
-
-**复盘。** 每篇带 3–4 道问机制的自测题。流程是：先自己答 → 看参考答案 → 自评
-（1 没想起来 / 2 有卡顿 / 3 顺畅）→ 系统排下次时间。
-
-排期默认 FSRS-4.5（设置 `review.algorithm` 可切 SM-2）；SM-2 的规则如下：
-
-| 自评 | 下次间隔 |
-|---|---|
-| 1 没想起来 | 回到 1 天，难度系数 −0.3 |
-| 2 有卡顿 | 上次 ×1.2（起步 3 天），系数 −0.15 |
-| 3 顺畅 | 上次 × 当前系数（起步 7 天） |
-
-上限 60 天。侧栏「今天要复盘」列出到期的，点进去直接开始。
-
-## 数据
-
-`data/topics/<时间戳>_<四位>.json`，一问一文件，含原始问题与完整 spec。删文件即删记录。
-
-## 已知限制
-
-- 单机单用户，无鉴权，只监听 `127.0.0.1`——不要改成对外监听。
-- **生成慢，且没有流式输出**：一次提问 = 一次完整 pi 调用，实测 64.5 秒（4 页正文 + 3 题）；命中 ≥4 处文风规则会再串一次整篇重写，实测 111 秒。中间看不到进度，只能等。
-- 一轮多题复盘时，每题都触发一次重排，最终间隔由最后一题决定（DEVLOG 待办 1）。
-- 模型不可用时只能退到自评，评分标准会漂移；覆盖会记 `override: true`，是以后校准 rubric 的唯一依据。
-- 导出只有 PNG / SVG / 竖拼长图，没有 PDF。
-- 移动端未适配；完整三栏壳在 ≥1280 宽度生效，更窄时三栏纵向堆叠。
-- 气泡提醒能不能看见取决于 Windows 通知设置与专注助手。程序只保证调用成功（`_notify.ps1` 退出码 0），不保证气泡可见。
-- 进程链上有 4 层 python（venv shim → uv 解释器 → server shim → 真 server），任务管理器里会看到同名进程重复，它们属于同一实例。
-
-## 自检
-
-```bash
-python selfcheck.py        # 225 项：结构修复、请求闸门、HTTP 层、重试、前端脚本、笔记与复盘
-python server.py           # 再用浏览器翻一遍所有页，看有没有压框
-```
-
-自检会自己起一个临时服务打接口（第 6 组），**不需要**先启动 8770 上的实例。全部项都是纯逻辑与本地断言，
-`call_pi` 被替换成假函数（第 7/10/11 组），2 秒跑完、不花额度——所以「自检全绿」不代表能生成：
-模型通道（node + pi + `OPENCODE_API_KEY`）永远要另外实测一次真实提问。
-
-
-## 五条学习理念（2026-12-18 起）
-
-产品围绕五条理念组织，每条都有对应的接口与界面入口：
-
-| 理念 | 做法 | 接口 / 落盘 |
-|---|---|---|
-| 问题开始，不是一门课 | 提问框可填「我已知道什么」（概念卡多选）与「我最卡哪一步」，带进提示词；学完给 1–3 个「接着问」 | `POST /api/ask {knowns, stuck}` → 记录 `knowns` / `stuck`；`spec.nextQuestions` |
-| 重新构建比回忆更好 | 讲解区「重建」：合上讲义逐页写主干与要点，模型按页评分并列出漏点 | `POST /api/rebuild` → 记录 `rebuilds` |
-| 专注练习需要清晰反馈 | 每页正文下方「随堂检验」：写一句话即得分数、漏点、纠正；低分可「按漏点重讲这页」 | `POST /api/checkpoint`、`POST /api/reteach` → `checkpoints` |
-| 公开讲出来，会暴露所有问题 | 「讲一遍」：写一段讲解，模型扮外行听众追问并对照结构报缺口；缺口自动记成疑点 | `POST /api/lecture` → `lectures`；疑点来源 `rebuild` / `lecture` |
-| 给自学留下固定的时间和内容 | 「设置 → 自学时段」配置每周时段；首页「今天」卡显示下一时段、到期话题、一个前沿问题；可订阅日历 | `GET/POST /api/slots`、`GET /api/today`、`GET /api/calendar.ics` |
-
-另有 `POST /api/feedback`（页面「报告问题」）落盘到 `data/reports.jsonl`，`POST /api/import`（设置页「导入本地数据」）导入备份 zip。
-
-## 线上模式：账号与游客
-
-默认（本地单用户）关闭账号；`daemon.py` 与 `start.bat` 会带 `VIBE_LEARNING_AUTH=1` 启动，即线上模式：
-
-- 数据按账号隔离：`data/users.json`、`data/sessions.json`、`data/u/<uid>/{topics,concepts,courses,notes,backups,trash}`、`data/usage.json`。
-- 未登录访问 `/api/*` 返回 401；`POST /api/auth/guest` 一键游客，`POST /api/auth/register {email,password}` 认领游客记录，`POST /api/auth/login`、`POST /api/auth/logout`，`GET /api/auth/me`。
-- 每日生成额度：游客 3 次、注册用户 20 次（可用 `VIBE_LEARNING_GUEST_QUOTA` / `VIBE_LEARNING_USER_QUOTA` 覆盖）；超限 `429`。
-- 想回到旧的本地模式：启动时设 `VIBE_LEARNING_AUTH=0`（自检与对拍默认走这条路）。
-- 旧页面 `/legacy` 只支持本地模式。
-
-## 移动端与 PWA
-
-`web/public/manifest.webmanifest` + `web/public/sw.js`（只缓存静态外壳，不缓存接口）；窄屏下列与栏自动堆叠，375px 宽无横向滚动。
-
-
-## 管理员与后台
-
-管理员**不走公开注册**（避免任何人注册后拿到后台权限），由命令行或环境变量创建：
-
-```bash
-# 方式一：交互输入邮箱与口令（口令不回显）
-python tools/admin.py create
-# 方式二：环境变量 + 可执行文件（重置/创建管理员并踢掉旧会话）
-VIBE_LEARNING_ADMIN_EMAIL=admin@example.com VIBE_LEARNING_ADMIN_PASSWORD='你的口令' bin/vibe-learning.exe -create-admin
-python tools/admin.py list                 # 查看账号与角色
-python tools/admin.py reset-password a@b.c # 重设口令（再重启服务）
-```
-
-- 服务启动时若同时设置了 `VIBE_LEARNING_ADMIN_EMAIL` 与 `VIBE_LEARNING_ADMIN_PASSWORD`：已存在只提升为管理员，不存在才创建（不改已有口令）。直接改 `data/users.json` 后需要重启服务（账号在内存里有缓存）。
-- 管理员登录后顶栏出现「管理」，打开 `/admin`：**概览**（账号/注册/游客/管理员/停用、话题数、今日生成、举报数、7 日用量）、**账号**（搜索、停用/启用、设/取消管理员、删除）、**举报**（`data/reports.jsonl`）、**用量**（14 天）、**审计**（`data/admin-audit.jsonl`）。
-- 接口：`GET /api/admin/{overview,users,reports,usage,audit}`、`POST /api/admin/users {id, action: disable|enable|promote|demote|delete}`；账号模式关闭时返回 403，非管理员返回 403。
-- 保护：不能停用、降级或删除自己；至少保留一名启用中的管理员；停用后其已有会话立即失效；删除账号会连 `data/u/<id>/` 一起删；每个写操作写审计日志。
-- 口令哈希升级为 PBKDF2-HMAC-SHA256（12 万次，`pbkdf2$120000$hex`），旧哈希仍能校验。
+## 文档
+
+- [docs/DEPLOY.md](docs/DEPLOY.md)：小服务器上线（Docker Compose + Caddy，或裸机 systemd）
+- [docs/CICD.md](docs/CICD.md)：流水线、发布、回滚、服务器自动部署
+- [docs/DATABASE.md](docs/DATABASE.md)：SQLite schema、迁移、索引、查询、备份
+- [docs/AGENT.md](docs/AGENT.md)：学习顾问的工具循环、工具白名单、安全边界
+- [DEVLOG.md](DEVLOG.md)：逐次改动与验证记录

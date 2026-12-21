@@ -133,6 +133,7 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		"reports":   len(reports),
 		"today":     map[string]any{"generations": todayTotal, "activeUsers": todayActive},
 		"usage7":    usage,
+		"db":        s.DB.Summary(7),
 	})
 }
 
@@ -291,4 +292,12 @@ func (s *Server) adminUsage(w http.ResponseWriter, r *http.Request) {
 		days = 90
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "days": getUsage(s.baseRoot).daily(days)})
+}
+
+// adminDB 返回事件库的信息与聚合（SQLite）。
+func (s *Server) adminDB(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminGate(w, r); !ok {
+		return
+	}
+	writeJSON(w, 200, s.DB.Summary(14))
 }

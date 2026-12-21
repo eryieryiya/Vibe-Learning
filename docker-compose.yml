@@ -10,6 +10,7 @@ services:
       VIBE_LEARNING_AUTH: "1"
       VIBE_LEARNING_WEB: /app
       VIBE_LEARNING_DIST: /app/web/dist
+      VIBE_LEARNING_SEED: /app/seed
       TZ: Asia/Shanghai
     volumes:
       - ./data:/data

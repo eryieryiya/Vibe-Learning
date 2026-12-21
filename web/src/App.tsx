@@ -12,7 +12,6 @@ import TopicPage from "@/pages/TopicPage";
 
 /**
  * 客户端路由。深链（如 /topic/20261210-210025-de56）由 Go 静态服务回退到 dist/index.html。
- * /legacy 不走这里，由后端直接提供旧页面。
  */
 export default function App() {
   return (

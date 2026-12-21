@@ -1,4 +1,4 @@
-import { Compass, ExternalLink, Menu, Moon, Search, Sun } from "lucide-react";
+import { Compass, Menu, Moon, Search, Sun } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
@@ -111,12 +111,6 @@ export function TopBar() {
           <TooltipContent>{resolved === "dark" ? "浅色主题" : "深色主题"}</TooltipContent>
         </Tooltip>
 
-        <Button variant="ghost" size="sm" asChild>
-          <a href="/legacy" title="打开旧版页面">
-            旧版
-            <ExternalLink aria-hidden="true" />
-          </a>
-        </Button>
       </div>
     </header>
   );

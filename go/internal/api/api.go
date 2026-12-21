@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"vibe-learning/internal/db"
 	"vibe-learning/internal/store"
 )
 
@@ -26,6 +27,8 @@ type Server struct {
 	AuthOn   bool
 	baseRoot string
 	auth     *authStore
+	DB       *db.DB
+	SeedDir  string
 }
 
 // AuthEnvOn 供 main 判断是否账号模式。
@@ -62,7 +65,11 @@ func (s *Server) Routes() http.Handler {
 			return
 		}
 		if !s.AuthOn {
-			base.ServeHTTP(w, r)
+			rec := &statusRecorder{ResponseWriter: w, status: 200}
+			base.ServeHTTP(rec, r)
+			if rec.status < 400 {
+				s.recordEvent(r, "local")
+			}
 			return
 		}
 		if strings.HasPrefix(p, "/api/") {
@@ -76,7 +83,11 @@ func (s *Server) Routes() http.Handler {
 			mux := http.NewServeMux()
 			us.register(mux)
 			r.Header.Set("X-VL-UID", uid)
-			mux.ServeHTTP(w, r)
+			rec := &statusRecorder{ResponseWriter: w, status: 200}
+			mux.ServeHTTP(rec, r)
+			if rec.status < 400 {
+				s.recordEvent(r, uid)
+			}
 			return
 		}
 		base.ServeHTTP(w, r)
@@ -96,7 +107,7 @@ func (s *Server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/due", s.due)
 	mux.HandleFunc("/api/review", s.review)
 	mux.HandleFunc("/api/ask", s.ask)
-	mux.HandleFunc("/api/settings", s.settings)   // GET + POST 同路由
+	mux.HandleFunc("/api/settings", s.settings) // GET + POST 同路由
 	mux.HandleFunc("/api/concept/link", s.conceptLink)
 	mux.HandleFunc("/api/concept/unlink", s.conceptUnlink)
 	mux.HandleFunc("/api/concept/suggest", s.conceptSuggest)
@@ -155,12 +166,15 @@ func (s *Server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/calendar.ics", s.calendarICS)
 	mux.HandleFunc("/api/feedback", s.feedback)
 	mux.HandleFunc("/api/import", s.importData)
+	// 学习顾问：只读 tool-calling 循环
+	mux.HandleFunc("/api/agent/plan", s.agentPlan)
 	// 后台管理（需要管理员；账号模式关闭时 403）
 	mux.HandleFunc("/api/admin/overview", s.adminOverview)
 	mux.HandleFunc("/api/admin/users", s.adminUsers)
 	mux.HandleFunc("/api/admin/reports", s.adminReports)
 	mux.HandleFunc("/api/admin/audit", s.adminAudit)
 	mux.HandleFunc("/api/admin/usage", s.adminUsage)
+	mux.HandleFunc("/api/admin/db", s.adminDB)
 	mux.Handle("/", s.staticHandler())
 }
 

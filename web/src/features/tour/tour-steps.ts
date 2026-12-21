@@ -18,7 +18,7 @@ export interface TourStep {
 
 const SAMPLE_ROUTE = `/topic/${TOUR_SAMPLE_ID}`;
 
-/** 8 步使用向导：每步都指向真实界面位置，话题相关步骤统一使用内置离线示例话题 */
+/** 9 步使用向导：每步都指向真实界面位置，话题相关步骤统一使用内置离线示例话题 */
 export const TOUR_STEPS: TourStep[] = [
   {
     id: "ask",
@@ -59,6 +59,14 @@ export const TOUR_STEPS: TourStep[] = [
     title: "读完点「自测」",
     summary: "自测先让你自由回忆，再逐题作答；提交后自动评分并指出漏了什么，模型不可用时可自评覆盖。",
     action: "点「自测」开始答题；答完后可按表现自动排下次复习，也可以到「复习」页手动改期。",
+  },
+  {
+    id: "rebuild",
+    route: SAMPLE_ROUTE,
+    selector: '[data-tour="loop-bar"]',
+    title: "合上讲义，重建一遍",
+    summary: "底部闭环条是「学 · 验 · 测 · 记 · 复」：当前页读完后点「验」做随堂检验，整篇读完点「重建」闭卷写要点，再点「讲一遍」把内容讲给外行听。",
+    action: "先点「验」看这一页是否真懂；再点「重建」逐页回忆（漏点会自动记成疑点）；最后点「讲一遍」，模型会扮听众追问并报出缺口。低分与缺口都进疑点列表。",
   },
   {
     id: "doubts",

@@ -27,9 +27,9 @@ func New(root string) *Store { return &Store{Root: root} }
 
 func nowUnix() int64 { return time.Now().Unix() }
 
-func (s *Store) dir(name string) string  { return filepath.Join(s.Root, name) }
-func (s *Store) TopicsDir() string        { return s.dir("topics") }
-func (s *Store) ConceptsDir() string      { return s.dir("concepts") }
+func (s *Store) dir(name string) string { return filepath.Join(s.Root, name) }
+func (s *Store) TopicsDir() string      { return s.dir("topics") }
+func (s *Store) ConceptsDir() string    { return s.dir("concepts") }
 
 // TopicItem 是 /api/topics 列表里的一项，字段与 Python 版 list_topics 对齐。
 type TopicItem struct {
@@ -99,13 +99,13 @@ func (s *Store) ListTopics() ([]TopicItem, error) {
 	out := make([]TopicItem, 0, len(names))
 	for _, name := range names {
 		var rec struct {
-			ID          string   `json:"id"`
-			Question    string   `json:"question"`
-			Tags        []string `json:"tags"`
-			CreatedAt   float64  `json:"createdAt"`
-			NextReview  float64  `json:"nextReviewAt"`
-			Reviews     []any    `json:"reviews"`
-			Quality     *struct {
+			ID         string   `json:"id"`
+			Question   string   `json:"question"`
+			Tags       []string `json:"tags"`
+			CreatedAt  float64  `json:"createdAt"`
+			NextReview float64  `json:"nextReviewAt"`
+			Reviews    []any    `json:"reviews"`
+			Quality    *struct {
 				Status *string `json:"status"`
 			} `json:"quality"`
 			Spec struct {
@@ -163,15 +163,15 @@ func (s *Store) ListConcepts() ([]ConceptItem, error) {
 	out := make([]ConceptItem, 0, len(names))
 	for _, name := range names {
 		var c struct {
-			ID        string          `json:"id"`
-			Name      string          `json:"name"`
-			OneLine   string          `json:"oneLine"`
-			TopicID   string          `json:"topicId"`
-			Systems   []string        `json:"systems"`
-			Links     json.RawMessage `json:"links"`
-			Status    json.RawMessage `json:"status"`
-			CreatedAt float64         `json:"createdAt"`
-			Generating bool           `json:"generating"`
+			ID         string          `json:"id"`
+			Name       string          `json:"name"`
+			OneLine    string          `json:"oneLine"`
+			TopicID    string          `json:"topicId"`
+			Systems    []string        `json:"systems"`
+			Links      json.RawMessage `json:"links"`
+			Status     json.RawMessage `json:"status"`
+			CreatedAt  float64         `json:"createdAt"`
+			Generating bool            `json:"generating"`
 		}
 		if err := readJSON(filepath.Join(s.ConceptsDir(), name), &c); err != nil {
 			continue

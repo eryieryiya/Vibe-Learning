@@ -462,9 +462,9 @@ func (s *Server) recall(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	rs, _ := rec["recalls"].([]any)
 	rs = append(rs, map[string]any{
-		"at": float64(now.Unix()),
+		"at":     float64(now.Unix()),
 		"atText": now.Format("2006-01-02T15:04:05"),
-		"text": text,
+		"text":   text,
 	})
 	rec["recalls"] = rs
 	if err := s.Store.SaveTopic(id, rec); err != nil {
@@ -574,18 +574,18 @@ func (s *Server) settingsSave(w http.ResponseWriter, r *http.Request) {
 
 // ranges 对应 Python 的 _RANGES；越界夹到边界并写一条 notes。
 var ranges = map[string][2]float64{
-	"review.firstInterval.wrong":  {1, 365},
+	"review.firstInterval.wrong":   {1, 365},
 	"review.firstInterval.partial": {1, 365},
-	"review.firstInterval.good":   {1, 365},
-	"review.growth.partial":       {1.0, 3.0},
-	"review.ease.start":           {1.3, 3.0},
-	"review.ease.min":             {1.0, 2.5},
-	"review.ease.stepPenalty":     {0.0, 0.6},
-	"review.ease.stepPartial":     {0.0, 0.6},
-	"review.maxInterval":          {1, 3650},
-	"review.retention":            {0.70, 0.99},
-	"grading.timeout":             {5, 180},
-	"generate.timeout":            {20, 600},
+	"review.firstInterval.good":    {1, 365},
+	"review.growth.partial":        {1.0, 3.0},
+	"review.ease.start":            {1.3, 3.0},
+	"review.ease.min":              {1.0, 2.5},
+	"review.ease.stepPenalty":      {0.0, 0.6},
+	"review.ease.stepPartial":      {0.0, 0.6},
+	"review.maxInterval":           {1, 3650},
+	"review.retention":             {0.70, 0.99},
+	"grading.timeout":              {5, 180},
+	"generate.timeout":             {20, 600},
 }
 
 func (s *Server) applySettings(cur map[string]any, patch map[string]any) []string {
