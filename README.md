@@ -5,7 +5,7 @@
 [![ci](https://github.com/eryieryiya/Vibe-Learning/actions/workflows/ci.yml/badge.svg)](https://github.com/eryieryiya/Vibe-Learning/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-<!-- 部署后在这里放：在线演示 https://你的域名 -->
+在线体验：<http://203.0.113.10:8081>（游客每天 3 次生成，单篇约 50 秒；当前为 HTTP 单端口）
 
 可自托管的 AI 学习工作台：把一个具体问题变成一张**逐页长出来的结构图**和逐页讲解，然后让你**闭卷重建**、**讲给外行听**，把缺口记成疑点，按你定好的每周时段回来看。
 

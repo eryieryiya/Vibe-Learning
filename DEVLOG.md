@@ -574,3 +574,18 @@ data/
 | 容器部署 | `Dockerfile`（node 构建前端 + Go 构建二进制 + alpine 运行，非 root、healthcheck）、`docker-compose.yml`（app + caddy、`./data` 卷、`no-new-privileges`）、`Caddyfile`（自动 HTTPS、HSTS、50MB 请求体）、`.env.example`、`docs/DEPLOY.md`、`tools/backup-data.sh` | 配置文件与脚本落盘；本机 Docker Desktop 守护进程未运行，容器构建未在本地执行（部署时在服务器验证） |
 | 工程外壳 | `LICENSE`（MIT）、`.github/workflows/ci.yml`（Go vet/build/test + web typecheck/lint/test/build）、`.dockerignore`、`.gitignore` 增加 `.env` 与 `*.tar.gz`；清理 `stderr.log`、`.trae/`、`__pycache__/`、空 `.screenshots/` | 工作区干净，CI 文件语法人工核对 |
 | README 首屏 | 徽章、定位一句话、四格能力表、规模、架构图、部署文档入口 | — |
+
+
+---
+
+## 22. 2026-12-21 上线到 aliyun-swas:8081
+
+| 项 | 内容 |
+|---|---|
+| 服务器 | aliyun-swas（Ubuntu 24.04，2 vCPU，1.6 GB 内存，2 GB swap；无 Docker，nginx 已占 80 与 8080，防火墙放行 8081） |
+| 形态 | 本机交叉编译 Linux 静态二进制（7.6 MB）+ `web/dist` 上传到 `/opt/vibe-learning`；未用 Docker（构建会吃满 1.6 GB 内存） |
+| 进程 | systemd `vibe-learning.service`：专用用户 `vibe`、`EnvironmentFile=.env`（600）、`ProtectSystem=full`、`ProtectHome=true`、`ReadWritePaths=/opt/vibe-learning/data`、`Restart=always`；常驻 RSS 约 7 MB |
+| 配置 | `GO_ADDR=0.0.0.0:8081`、`VIBE_LEARNING_AUTH=1`、游客 3 次/日、每 IP 游客 2 个与生成 6 次/日、全站 200 次/日、`TZ=Asia/Shanghai`；API key 只写在服务器 600 的 `.env` |
+| 管理员 | 管理员口令重置为随机值，存在 `/root/vibe-admin-password.txt`（600）；`tools/admin.py` 已上传；登录接口返回 200 |
+| 实测 | 外网 `http://203.0.113.10:8081/` 返回 1499 字节首页；`/healthz` ok；游客提问「为什么天空是蓝色的？」52 秒生成 4 页话题（title 天空为什么是蓝色的，标签 物理/大气光学/散射）；1440×900 浏览器三栏正常、`__errs` 为空 |
+| 待办 | 绑定域名并上 HTTPS（当前 HTTP + 端口）；给游客提供预置示例话题（新游客看到的是空列表） |
