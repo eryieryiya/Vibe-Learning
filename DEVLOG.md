@@ -578,15 +578,15 @@ data/
 
 ---
 
-## 22. 2026-12-21 上线到 aliyun-swas:8081
+## 22. 2026-12-21 上线到 测试服务器:8081
 
 | 项 | 内容 |
 |---|---|
-| 服务器 | aliyun-swas（Ubuntu 24.04，2 vCPU，1.6 GB 内存，2 GB swap；无 Docker，nginx 已占 80 与 8080，防火墙放行 8081） |
+| 服务器 | 测试服务器（Ubuntu 24.04，2 vCPU，1.6 GB 内存，2 GB swap；无 Docker，nginx 已占 80 与 8080，防火墙放行 8081） |
 | 形态 | 本机交叉编译 Linux 静态二进制（7.6 MB）+ `web/dist` 上传到 `/opt/vibe-learning`；未用 Docker（构建会吃满 1.6 GB 内存） |
 | 进程 | systemd `vibe-learning.service`：专用用户 `vibe`、`EnvironmentFile=.env`（600）、`ProtectSystem=full`、`ProtectHome=true`、`ReadWritePaths=/opt/vibe-learning/data`、`Restart=always`；常驻 RSS 约 7 MB |
 | 配置 | `GO_ADDR=0.0.0.0:8081`、`VIBE_LEARNING_AUTH=1`、游客 3 次/日、每 IP 游客 2 个与生成 6 次/日、全站 200 次/日、`TZ=Asia/Shanghai`；API key 只写在服务器 600 的 `.env` |
-| 管理员 | 管理员口令重置为随机值，存在 `/root/vibe-admin-password.txt`（600）；`tools/admin.py` 已上传；登录接口返回 200 |
+| 管理员 | 管理员口令重置为随机值，存在服务器上 600 权限文件；`tools/admin.py` 已上传；登录接口返回 200 |
 | 实测 | 外网 `http://203.0.113.10:8081/` 返回 1499 字节首页；`/healthz` ok；游客提问「为什么天空是蓝色的？」52 秒生成 4 页话题（title 天空为什么是蓝色的，标签 物理/大气光学/散射）；1440×900 浏览器三栏正常、`__errs` 为空 |
 | 待办 | 绑定域名并上 HTTPS（当前 HTTP + 端口）；给游客提供预置示例话题（新游客看到的是空列表） |
 
@@ -623,7 +623,7 @@ data/
 
 | 项 | 改动 | 验证 |
 |---|---|---|
-| 服务器清理 | `aliyun-swas` 杀掉全部 Trae 远程服务进程（node/agent-t 等 8 个，此前占约 700 MB）；内存 from 1.24 GB used → 363 MB used / 868 MB available | `pgrep -af trae` 为空；`free -m` |
+| 服务器清理 | 测试服务器杀掉全部 Trae 远程服务进程（node/agent-t 等 8 个，此前占约 700 MB）；内存 from 1.24 GB used → 363 MB used / 868 MB available | `pgrep -af trae` 为空；`free -m` |
 | 数据库 v2 | `internal/db`：`SchemaVersion=2`，新增 `users / sessions(外键) / usage / ip_usage / audit` 表与索引；`importLegacy` 在 users 为空时导入旧 JSON 与审计 jsonl，孤立会话按外键丢弃，旧文件改名 `.migrated`；`authStore / usageStore / ipStore / appendAudit / recentAudit / purge / admin.py` 改读写 SQLite（`dbshared.go` 每根一个句柄） | `go test ./internal/db`（含 `TestImportLegacyJSONOnce`）；拷贝本地 data 跑新二进制：管理员登录 200、概览 `db.counts` users=1 sessions=4 audit=2、旧文件全部改名 |
 | Agent | `agent.go` 拆出可注入的 `agentRun`；新增 `propose_slots`（只生成提案，不写盘）与 `/api/agent/apply`（仅 `set_slots`，`normSlots` 再校验）；`/api/agent/plan` 接入每日额度与 IP 限速；前端「学习顾问」显示提案与「应用时段」按钮；system prompt 更新 | `agent_test.go` 4 项（工具→提案→final、未知工具/非 JSON/模型错误、apply 白名单与非法时段、评测集 20 条）；vitest 126、typecheck/lint 通过 |
 | 评测 | `cmd/agent-eval` + `testdata/agent_goals.json`（20 条）；本地实测：成功 20/20、工具命中 20/20、平均工具数 2.4、平均 9.18 秒、p95 12.78 秒；`docs/EVAL.md` 记录口径与局限 | 结果 json 在 scratch/agent_eval.json |

@@ -12,8 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check /healthz
+        env:
+          UPTIME_URL: ${{ vars.UPTIME_URL }}
         run: |
-          code=$(curl -s -o /tmp/h.json -w '%{http_code}' --max-time 12 http://203.0.113.10:8081/healthz || true)
+          if [ -z "$UPTIME_URL" ]; then
+            echo "UPTIME_URL is not configured (Settings → Variables); skip ping."
+            exit 0
+          fi
+          code=$(curl -s -o /tmp/h.json -w '%{http_code}' --max-time 12 "$UPTIME_URL/healthz" || true)
           echo "status=$code"
           cat /tmp/h.json || true
           echo

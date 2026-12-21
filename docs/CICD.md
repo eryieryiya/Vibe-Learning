@@ -10,7 +10,7 @@ push tag v* ──▶ release.yml
                 ├─ assets: 构建前端 + Linux 静态二进制 → 打包 → GitHub Release（tar.gz + sha256）
                 └─ docker: 构建镜像 → ghcr.io/eryieryiya/vibe-learning:<tag> 与 :latest
 
-每 30 分钟 ──▶ uptime.yml    curl http://203.0.113.10:8081/healthz，失败则 Action 红灯
+每 30 分钟 ──▶ uptime.yml    curl $UPTIME_URL/healthz（Settings → Variables 里的仓库变量；未配置则跳过），失败则 Action 红灯
 
 服务器（拉取式 CD）──▶ vibe-deploy.timer 每 5 分钟执行 /opt/vibe-learning/deploy.sh
                        GitHub releases/latest → tag 与 VERSION 不同 → 下载、校验、替换、重启、健康检查
@@ -38,7 +38,7 @@ push tag v* ──▶ release.yml
 git tag v0.5.0
 git push origin v0.5.0
 # 等 Actions release 完成，再确认服务器是否已自动更新：
-ssh aliyun-swas 'cat /opt/vibe-learning/VERSION; systemctl status vibe-deploy.timer --no-pager | head -5'
+ssh <服务器别名> 'cat /opt/vibe-learning/VERSION; systemctl status vibe-deploy.timer --no-pager | head -5'
 ```
 
 ## 服务器端 CD（拉取式）
@@ -47,13 +47,13 @@ ssh aliyun-swas 'cat /opt/vibe-learning/VERSION; systemctl status vibe-deploy.ti
 - 定时器：`vibe-deploy.timer`，开机 3 分钟后首次、之后每 5 分钟检查一次 `releases/latest`。
 - 流程：tag 与 `/opt/vibe-learning/VERSION` 相同 → 直接退出；否则下载 tar.gz → `sha256sum -c` → 解包 → 停服务 → 备份旧二进制为 `vibe-learning.prev` → 替换二进制、`web/dist`、`seed`、`tools` → 启动 → `curl /healthz` 验证 → 成功写 `VERSION`；健康检查失败自动回滚旧二进制并退出非零（`journalctl -u vibe-deploy` 可查）。
 - 数据目录 `data/` 与 `.env` 不在发布包内，升级不触碰。
-- 立即触发一次：`ssh aliyun-swas 'systemctl start vibe-deploy.service && journalctl -u vibe-deploy -n 20 --no-pager'`。
+- 立即触发一次：`ssh <服务器别名> 'systemctl start vibe-deploy.service && journalctl -u vibe-deploy -n 20 --no-pager'`。
 - 关闭自动更新（改回手动）：`systemctl disable --now vibe-deploy.timer`，之后手动 `systemctl start vibe-deploy.service` 或按 `docs/DEPLOY.md` 上传。
 
 ## 备份定时器
 
 - `vibe-backup.timer`：每天 03:17 执行 `tools/backup-data.sh /opt/vibe-learning /root/vibe-backups 14`，打包 `data/`（排除 backups 与 logs，含 `vibe.db` 与 WAL），保留 14 天。
-- 手动备份：`ssh aliyun-swas '/opt/vibe-learning/tools/backup-data.sh'`。
+- 手动备份：`ssh <服务器别名> '/opt/vibe-learning/tools/backup-data.sh'`。
 - 恢复：停服务 → 解包覆盖 `data/` → 启动（见 `docs/DEPLOY.md`）。
 
 ## 巡检与手动回滚
