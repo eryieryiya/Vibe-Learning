@@ -545,6 +545,12 @@ export function ExplainPane(props: { topicId: string }) {
                       ? "✓ 已核对为资料原文"
                       : `未在资料中找到${anchor.reason ? `（${anchor.reason}）` : ""}`}
                   </span>
+                  {anchor.relevance && anchor.relevance !== "support" ? (
+                    <span className="text-destructive">
+                      {anchor.relevance === "unsupported" ? "引用不支持本页论述" : "引用与本页论述关联较弱"}
+                      {anchor.relevanceNote ? `（${anchor.relevanceNote}）` : ""}
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
             </article>

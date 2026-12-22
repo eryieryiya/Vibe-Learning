@@ -48,7 +48,15 @@ export interface SpecStep {
   turn?: string;
   editedBy?: string;
   /** 出处锚点：quote 为资料原文片段；verified 由服务端核对后写入 */
-  anchor?: { sourceId?: string; quote?: string; verified?: boolean; reason?: string };
+  anchor?: {
+    sourceId?: string;
+    quote?: string;
+    verified?: boolean;
+    reason?: string;
+    /** critic 第二轮：引用是否支持本页论述（support | weak | unsupported） */
+    relevance?: string;
+    relevanceNote?: string;
+  };
 }
 
 export interface QuizItem {

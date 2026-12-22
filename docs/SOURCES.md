@@ -58,15 +58,29 @@ URL 抓取（`fetchSourceURL`）的限制：
 
 ## 验证
 
-- 单测 `go/internal/api/sources_test.go`：空白/全半角/智能引号归一、编造引用与过短引用拒绝、`sourceId` 反查、CRUD、进提示词、URL 拒绝内网与 file://。
+- 单测 `go/internal/api/sources_test.go`：空白/全半角/智能引号归一、编造引用与过短引用拒绝、`sourceId` 反查、CRUD、进提示词、URL 拒绝内网与 file://；`TestAnchorBatchEval`：10 条原文引用 10/10 通过、10 条编造引用 10/10 拦截；`TestNormAnchorChecks`。
 - 端到端（本地、真实模型，问题「为什么天空是蓝色的？」，资料 135 字）：
   - `outline` 11.5 秒，`anchorStats = {total: 4, verified: 4, missing: 0, invalid: 0}`；
   - 四页正文 180 / 170 / 166 / 192 字，`done` 31.0 秒，`generating=false`；
   - 四页 anchor 全部 `verified: true`，quote 均为资料原文片段。
 
+
+## critic 复核引用是否支持论述
+
+质检任务（`qualityJob`，由 `POST /api/sweep` 与课程节点触发）在有资料的话题上会多问一轮 critic：
+
+- 请求体额外带上 `sources`（每份截断 4000 字）与 `anchors`（page / sourceId / quote / verified）；
+- 要求 critic 返回 `anchorChecks: [{page, verdict: support|weak|unsupported, note}]`；
+- Go 侧 `normAnchorChecks` 归一并写回每页 `anchor.relevance / anchor.relevanceNote`；
+- `unsupported` 额外记一条疑点「引用不支持本页论述：…」（`source=critic`）；
+- 质检结果 `quality.anchorChecks` 保留原始判定，讲解页在「出处」块下方显示「引用与本页论述关联较弱 / 引用不支持本页论述」。
+
+实测（真实模型，135 字资料，4 页话题，`POST /api/sweep {"limit":1}`）：44 秒完成，`quality.anchorChecks` 4 条全部为 `support`，四页 `anchor.relevance` 均为 `support`，`quality.status = pass`。
+
+说明：这条检查跟随质检任务执行，不会在每次生成时自动再调一次 critic（避免额外耗时与费用）；生成后需要复核时运行一次质检即可。
+
 ## 局限与下一步
 
-- 未接 critic 检查「引用是否支持本页论述」（目前只保证引用是原文，不保证引用与论述相关）。
 - 无 PDF/PPTX/图片导入；URL 抓取只做正则去标签。
 - 资料只校验「被引用」，不检查讲解是否超出资料范围（可能仍有资料外的补充）。
 - 评测目前为单样例，未做批量锚点通过率与伪造引用拦截率统计。

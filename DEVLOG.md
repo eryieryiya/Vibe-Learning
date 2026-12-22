@@ -668,3 +668,15 @@ data/
 | 文档 | `docs/SOURCES.md`；README 能力表新增「资料与出处」行与文档链接 | — |
 | 版本 | `0.8-go` | — |
 | 未做 | critic 复核引用是否支持论述；PDF/PPTX；批量锚点通过率评测 | — |
+
+
+---
+
+## 29. 2026-12-22 修正已有问题：深链被向导顶回首页、critic 复核引用相关性
+
+| 问题 | 根因 | 修复 / 验证 |
+|---|---|---|
+| 直接打开或刷新 `/topic/<id>` 会回到首页 | 首次进入时 AppShell 无条件自动打开向导，向导第 1 步路由是 `/`，其 `navigate(current.route)` 把深链顶回去 | `AppShell` 仅在 `pathname === "/"` 时自动打开向导（手动从顶栏打开不受影响）；浏览器实测：清除 `vibe-tour-done` 后硬打开 `/topic/20261222-110012-3f61`，URL 保持、话题与出处块渲染、`__errs` 0 |
+| 引用只校验了"是原文"，没有校验"是否支持本页论述" | `criticReview` 不带 sources / anchors | 有资料的话题在质检时把 sources 与 anchors 交给 critic，要求输出 `anchorChecks`；`normAnchorChecks` 归一后写回 `anchor.relevance/relevanceNote`，`unsupported` 记疑点；`quality.anchorChecks` 落库；讲解页显示相关性提示。实测 `POST /api/sweep {"limit":1}` 44 秒，`anchorChecks` 4/4 `support`，`quality.status=pass` |
+| 缺批量口径与测试 | — | `TestNormAnchorChecks`、`TestAnchorBatchEval`（10 条原文引用 10/10 通过、10 条编造引用 10/10 拦截）；`docs/SOURCES.md` 更新 |
+| 说明 | 曾尝试在生成后异步触发 qualityJob，实测 90 秒仍未返回；为不引入不确定延迟，移除自动触发，相关性检查跟随质检任务（sweep / 课程节点）执行 | — |

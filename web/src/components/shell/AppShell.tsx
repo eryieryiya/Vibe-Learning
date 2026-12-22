@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { CommandPalette } from "@/features/command/CommandPalette";
 import { TourDialog } from "@/features/tour/TourDialog";
 import { shouldAutoPlayTour } from "@/features/tour/tour-storage";
@@ -20,11 +20,13 @@ export function AppShell() {
   const setCommandOpen = useUIStore((state) => state.setCommandOpen);
   const tourOpen = useUIStore((state) => state.tourOpen);
   const setTourOpen = useUIStore((state) => state.setTourOpen);
+  const location = useLocation();
 
-  // 首次进入自动播放向导；跳过后不再自动弹
+  // 首次进入自动播放向导；只在首页自动弹，深链/刷新打开话题时不能被向导顶回首页
   useEffect(() => {
+    if (location.pathname !== "/") return;
     if (shouldAutoPlayTour()) setTourOpen(true);
-  }, [setTourOpen]);
+  }, [location.pathname, setTourOpen]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {

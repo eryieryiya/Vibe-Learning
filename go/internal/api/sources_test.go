@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -138,5 +139,50 @@ func TestSourcesCRUDAndCollect(t *testing.T) {
 		if _, _, err := fetchSourceURL(u); err == nil {
 			t.Fatalf("url %s should be rejected", u)
 		}
+	}
+}
+
+func TestNormAnchorChecks(t *testing.T) {
+	raw := []any{
+		map[string]any{"page": float64(1), "verdict": "support", "note": "ok"},
+		map[string]any{"page": float64(2), "verdict": "unsupported", "note": "引用讲的是波长，不是散射强度"},
+		map[string]any{"page": float64(9), "verdict": "weak", "note": "页码越界"},
+		map[string]any{"page": float64(1), "verdict": "bogus", "note": "bad verdict"},
+		"not a map",
+	}
+	out := normAnchorChecks(raw, 4)
+	if len(out) != 2 {
+		t.Fatalf("checks=%d want 2: %v", len(out), out)
+	}
+	m1 := out[1].(map[string]any)
+	if m1["verdict"] != "unsupported" || !strings.Contains(m1["note"].(string), "波长") {
+		t.Fatalf("unexpected check: %v", m1)
+	}
+}
+
+// 批量口径：10 条资料原文引用应全部通过；10 条编造引用应全部被拦截。
+func TestAnchorBatchEval(t *testing.T) {
+	text := strings.Repeat("大气中的分子对短波长的蓝光散射更强，因此天空呈蓝色，而红光散射较弱。", 12)
+	src := &sourceRec{ID: "sbatch001", Text: text}
+	r := []rune(text)
+	verified, blocked := 0, 0
+	for i := 0; i < 10; i++ {
+		start := i * 7
+		quote := string(r[start : start+18])
+		an := map[string]any{"sourceId": src.ID, "quote": quote}
+		st := map[string]any{"anchor": an}
+		if matchQuote(src.Text, quote) == "" {
+			verified++
+		}
+		fake := fmt.Sprintf("这是模型编造的引用片段第%d条内容", i)
+		fst := map[string]any{"anchor": map[string]any{"sourceId": src.ID, "quote": fake}}
+		if matchQuote(src.Text, fake) != "" {
+			blocked++
+		}
+		_ = st
+		_ = fst
+	}
+	if verified != 10 || blocked != 10 {
+		t.Fatalf("verified=%d/10 blocked=%d/10", verified, blocked)
 	}
 }

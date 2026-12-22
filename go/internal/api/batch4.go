@@ -578,16 +578,34 @@ func (s *Server) setQuality(tid string, fields map[string]any) {
 	_ = s.Store.SaveTopic(tid, rec)
 }
 
-func (s *Server) criticReview(spec map[string]any, question, model string) map[string]any {
+func (s *Server) criticReview(spec map[string]any, question, model string, sources []*sourceRec) map[string]any {
+	steps := arrOf(spec["steps"])
 	pages := []any{}
-	for i, rs := range arrOf(spec["steps"]) {
+	anchors := []any{}
+	for i, rs := range steps {
 		st, _ := rs.(map[string]any)
 		pages = append(pages, map[string]any{"page": i + 1, "caption": st["caption"],
 			"detail": st["detail"], "points": st["points"]})
+		if a, ok := st["anchor"].(map[string]any); ok {
+			anchors = append(anchors, map[string]any{"page": i + 1, "sourceId": a["sourceId"], "quote": a["quote"], "verified": a["verified"]})
+		}
 	}
 	payload := map[string]any{"question": question, "summary": spec["summary"], "pages": pages, "quiz": spec["quiz"]}
+	checkAnchors := len(sources) > 0 && len(anchors) > 0
+	if checkAnchors {
+		srcs := []any{}
+		for _, sc := range sources {
+			srcs = append(srcs, map[string]any{"id": sc.ID, "title": sc.Title, "text": clipRunes(sc.Text, 4000)})
+		}
+		payload["sources"] = srcs
+		payload["anchors"] = anchors
+	}
 	js, _ := json.Marshal(payload)
-	raw, err := s.clientWith(model, 90).Complete(generate.CriticSystem(), "待审内容如下（JSON）：\n"+string(js))
+	prompt := "待审内容如下（JSON）：\n" + string(js)
+	if checkAnchors {
+		prompt += "\n\n除了原有检查，请逐页判断 anchors 里的引用是否真的支持该页的论述。在输出 JSON 里增加：\"anchorChecks\": [{\"page\":1,\"verdict\":\"support|weak|unsupported\",\"note\":\"一句话说清\"}]（每一页 anchor 一条，按 page 对齐）。只输出一个 JSON。"
+	}
+	raw, err := s.clientWith(model, 90).Complete(generate.CriticSystem(), prompt)
 	if err != nil {
 		return nil
 	}
@@ -595,8 +613,38 @@ func (s *Server) criticReview(spec map[string]any, question, model string) map[s
 	if err != nil {
 		return nil
 	}
-	issues, verdict, scores := normIssues(data, len(arrOf(spec["steps"])))
-	return map[string]any{"issues": issues, "verdict": verdict, "scores": scores, "model": model, "rubric": "v1"}
+	issues, verdict, scores := normIssues(data, len(steps))
+	out := map[string]any{"issues": issues, "verdict": verdict, "scores": scores, "model": model, "rubric": "v1"}
+	if checkAnchors {
+		out["anchorChecks"] = normAnchorChecks(data["anchorChecks"], len(steps))
+	}
+	return out
+}
+
+// normAnchorChecks：引用与论述相关性（critic 第二轮检查）的结果归一。
+func normAnchorChecks(raw any, pageCount int) []any {
+	out := []any{}
+	for _, rc := range arrOf(raw) {
+		m, ok := rc.(map[string]any)
+		if !ok {
+			continue
+		}
+		pg := intOf(m["page"])
+		if pg < 1 || pg > pageCount {
+			continue
+		}
+		v := strings.ToLower(strings.TrimSpace(str(m["verdict"])))
+		switch v {
+		case "support", "weak", "unsupported":
+		default:
+			continue
+		}
+		out = append(out, map[string]any{"page": pg, "verdict": v, "note": clipRunes(strings.TrimSpace(str(m["note"])), 80)})
+		if len(out) >= 12 {
+			break
+		}
+	}
+	return out
 }
 
 func normIssues(data map[string]any, pageCount int) ([]any, string, map[string]any) {
@@ -733,7 +781,14 @@ func (s *Server) qualityJob(tid, question string) {
 	if qcfg == nil {
 		qcfg = map[string]any{}
 	}
-	res := s.criticReview(spec, question, str(qcfg["model"]))
+	srcIDs := stringList(rec["sourceIds"], 3, 24)
+	srcs := []*sourceRec{}
+	for _, id := range srcIDs {
+		if sc, err := s.loadSource(id); err == nil {
+			srcs = append(srcs, sc)
+		}
+	}
+	res := s.criticReview(spec, question, str(qcfg["model"]), srcs)
 	if res == nil {
 		s.setQuality(tid, map[string]any{"status": "failed", "error": "critic unavailable"})
 		return
@@ -768,6 +823,49 @@ func (s *Server) qualityJob(tid, question string) {
 			}
 		}
 	}
+	// 引用与论述的相关性（critic 第二轮检查）：写回 anchor.relevance；unsupported 记疑点
+	if checks := arrOf(res["anchorChecks"]); len(checks) > 0 {
+		if recA, err := s.Store.ReadTopic(tid); err == nil {
+			spA, _ := recA["spec"].(map[string]any)
+			stepsA := arrOf(spA["steps"])
+			type pendingDoubt struct {
+				pg   int
+				note string
+			}
+			pending := []pendingDoubt{}
+			for _, ci := range checks {
+				cm, ok := ci.(map[string]any)
+				if !ok {
+					continue
+				}
+				pg := intOf(cm["page"])
+				v := str(cm["verdict"])
+				note := strings.TrimSpace(str(cm["note"]))
+				if pg < 1 || pg > len(stepsA) {
+					continue
+				}
+				stA, ok := stepsA[pg-1].(map[string]any)
+				if !ok {
+					continue
+				}
+				a, ok := stA["anchor"].(map[string]any)
+				if !ok {
+					continue
+				}
+				a["relevance"] = v
+				if note != "" {
+					a["relevanceNote"] = note
+				}
+				if v == "unsupported" {
+					pending = append(pending, pendingDoubt{pg: pg, note: note})
+				}
+			}
+			_ = s.Store.SaveTopic(tid, recA)
+			for _, d := range pending {
+				s.addDoubt(tid, "引用不支持本页论述："+clipRunes(d.note, 100), "critic", d.pg)
+			}
+		}
+	}
 	for _, ri := range issues {
 		if m, ok := ri.(map[string]any); ok {
 			lvl := str(m["level"])
@@ -785,7 +883,8 @@ func (s *Server) qualityJob(tid, question string) {
 		status = "revise"
 	}
 	s.setQuality(tid, map[string]any{"status": status, "verdict": res["verdict"], "issues": issues,
-		"scores": res["scores"], "criticModel": res["model"], "rubric": res["rubric"], "revised": revised})
+		"scores": res["scores"], "criticModel": res["model"], "rubric": res["rubric"], "revised": revised,
+		"anchorChecks": res["anchorChecks"]})
 }
 
 func (s *Server) sweepCandidates(limit int) []string {
