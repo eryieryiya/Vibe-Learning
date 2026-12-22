@@ -173,6 +173,7 @@ func (s *Server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/import", s.importData)
 	// 资料导入与出处锚点
 	mux.HandleFunc("/api/sources", s.sourcesHandler)
+	mux.HandleFunc("/api/sources/upload", s.sourceUploadHandler)
 	mux.HandleFunc("/api/sources/", s.sourceItem)
 	// 学习顾问：只读 tool-calling 循环
 	mux.HandleFunc("/api/agent/plan", s.agentPlan)
@@ -184,6 +185,7 @@ func (s *Server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/audit", s.adminAudit)
 	mux.HandleFunc("/api/admin/usage", s.adminUsage)
 	mux.HandleFunc("/api/admin/db", s.adminDB)
+	mux.HandleFunc("/api/admin/sources", s.adminSources)
 	mux.Handle("/", s.staticHandler())
 }
 

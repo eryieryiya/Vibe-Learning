@@ -11,7 +11,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { apiErrorMessage } from "@/lib/api/client";
-import { createSource, listSources, type SourceSummary } from "@/lib/api/sources";
+import { createSource, listSources, uploadSource, type SourceSummary } from "@/lib/api/sources";
 import { cn } from "@/lib/utils";
 import { useAskStore } from "@/features/ask/ask-store";
 
@@ -25,6 +25,7 @@ export function SourcePicker() {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -50,22 +51,25 @@ export function SourcePicker() {
   }, []);
 
   async function add() {
-    if (!text.trim() && !url.trim()) {
-      setError("粘贴一段文字，或填一个网页链接");
+    if (!file && !text.trim() && !url.trim()) {
+      setError("选择文件、粘贴一段文字，或填一个网页链接");
       return;
     }
     setBusy(true);
     setError("");
     try {
-      const res = await createSource({
-        title: title.trim() || undefined,
-        text: text.trim() || undefined,
-        url: url.trim() || undefined,
-      });
+      const res = file
+        ? await uploadSource(file, title)
+        : await createSource({
+            title: title.trim() || undefined,
+            text: text.trim() || undefined,
+            url: url.trim() || undefined,
+          });
       setDialogOpen(false);
       setTitle("");
       setText("");
       setUrl("");
+      setFile(null);
       await refresh();
       toggle(res.source.id);
       setOpen(true);
@@ -127,7 +131,7 @@ export function SourcePicker() {
               setError("");
             }}
           >
-            ＋ 粘贴资料 / 网页链接
+            ＋ 添加资料（文件 / 网页 / 文本）
           </Button>
           <p className="text-[11px] text-muted-foreground">最多选 3 份；每页会附「出处」并核对原文。</p>
         </div>
@@ -138,11 +142,24 @@ export function SourcePicker() {
           <DialogHeader>
             <DialogTitle>添加资料</DialogTitle>
             <DialogDescription>
-              粘贴一段课本文字，或填写一个公开网页链接；生成时会依据资料讲解，并在每页标注原文出处。
+              上传文件（PDF / PPTX / 图片 / TXT / HTML），粘贴一段课本文字，或填写一个公开网页链接；网页会自动提取正文并去掉导航、侧栏等噪声。
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2">
             <Input placeholder="标题（可选）" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground hover:bg-accent/50">
+              <input
+                type="file"
+                aria-label="上传资料文件"
+                accept=".pdf,.pptx,.png,.jpg,.jpeg,.webp,.txt,.md,.markdown,.html,.htm"
+                className="sr-only"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+              <span className="truncate text-foreground">{file ? file.name : "选择文件上传（PDF / PPTX / 图片 / TXT / HTML，≤8MB）"}</span>
+            </label>
+            <p className="text-[11px] text-muted-foreground">
+              PDF 取文本层（扫描件请改用图片）；PPTX 按幻灯片顺序取文字；图片由视觉模型识别文字。
+            </p>
             <Textarea
               placeholder="粘贴资料原文（至少 50 字）"
               rows={6}

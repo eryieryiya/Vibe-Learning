@@ -8,7 +8,7 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM golang:1.25-alpine AS gobuild
+FROM golang:1.26-alpine AS gobuild
 WORKDIR /src/go
 COPY go/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/vibe-learning ./cmd/vibe-learning

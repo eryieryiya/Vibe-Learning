@@ -680,3 +680,18 @@ data/
 | 引用只校验了"是原文"，没有校验"是否支持本页论述" | `criticReview` 不带 sources / anchors | 有资料的话题在质检时把 sources 与 anchors 交给 critic，要求输出 `anchorChecks`；`normAnchorChecks` 归一后写回 `anchor.relevance/relevanceNote`，`unsupported` 记疑点；`quality.anchorChecks` 落库；讲解页显示相关性提示。实测 `POST /api/sweep {"limit":1}` 44 秒，`anchorChecks` 4/4 `support`，`quality.status=pass` |
 | 缺批量口径与测试 | — | `TestNormAnchorChecks`、`TestAnchorBatchEval`（10 条原文引用 10/10 通过、10 条编造引用 10/10 拦截）；`docs/SOURCES.md` 更新 |
 | 说明 | 曾尝试在生成后异步触发 qualityJob，实测 90 秒仍未返回；为不引入不确定延迟，移除自动触发，相关性检查跟随质检任务（sweep / 课程节点）执行 | — |
+
+
+---
+
+## 30. 2026-12-22 资料导入补齐：PDF / PPTX / 图片 OCR、网页正文提取 readability-v2、后台资料视图
+
+| 项目 | 实现 | 验证 |
+|---|---|---|
+| 文件上传 | `POST /api/sources/upload`（multipart ≤8MB）：PDF 走 `ledongthuc/pdf` 取文本层，PPTX 用标准库 zip+xml 按页读 `<a:t>`，图片走 `llm.CompleteVision`（模型 `VIBE_LEARNING_VISION_MODEL`，缺省主模型），TXT/HTML 走整理与 readability | 本地 E2E：pptx 0.1s/144 字、txt 0.1s/83 字、pdf 0.1s/285 字、png OCR 2.7s/82 字（中英文三行全对） |
+| 文本整理 | 新增 `internal/extract`：`Tidy`（去重、去页号、去模板行）、`FromHTML`（DOM 去噪声 + 打分选容器 + 按块输出） | `extract_test.go`：HTML 噪声 0 泄漏、Tidy 去重、PPTX 顺序、PDF 文本层；`TestSourceUploadTXT/PPTX/Unsupported` |
+| 网页提取 | `fetchSourceURL` 改用 `extract.FromHTML`，保留 SSRF 限制与 400KB 上限 | 同上；粘贴文本入库前同样过 `Tidy` |
+| 安全闸门 | `gate` 仅对 upload 放行 multipart；`originOK` 增加同 Host 放行 | 本地 curl 上传 200；其余接口仍 415 |
+| 后台资料 | `GET /api/admin/sources`（跨用户扫描 + 汇总 + 搜索），`collectAdminSources` 可单测 | `TestCollectAdminSources`；浏览器实测管理员「资料」分区：统计卡、类型标签、前五用量、两条记录、375px 无溢出、错误 0 |
+| 依赖与镜像 | 引入 `ledongthuc/pdf`、`golang.org/x/net/html`；`go.mod` → go 1.26；`Dockerfile` 基础镜像 `golang:1.26-alpine` | `go test ./...` 全过；CI 用 `go-version-file` 跟进 |
+| 文档 | `docs/SOURCES.md` 增「文件导入」「网页正文提取」「后台资料视图」与局限；README 功能表更新 | — |

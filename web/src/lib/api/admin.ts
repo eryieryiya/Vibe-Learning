@@ -97,3 +97,31 @@ export function getAdminUsage(options?: RequestOptions): Promise<{ ok: boolean; 
 export function getAdminAudit(options?: RequestOptions): Promise<{ ok: boolean; entries: AdminAuditEntry[] }> {
   return apiGet("/api/admin/audit", options);
 }
+
+export interface AdminSourceRow {
+  id: string;
+  uid: string;
+  owner: string;
+  title: string;
+  kind: string;
+  chars: number;
+  origin?: string;
+  extractor?: string;
+  createdAt: number;
+  preview?: string;
+}
+
+export interface AdminSourcesResponse {
+  ok: boolean;
+  total: number;
+  shown: number;
+  q: string;
+  summary: { byKind: Record<string, number>; chars: number; users: number; kinds: number };
+  topUsers: Array<{ uid: string; owner: string; count: number; chars: number }>;
+  sources: AdminSourceRow[];
+}
+
+export function getAdminSources(q: string, options?: RequestOptions): Promise<AdminSourcesResponse> {
+  const query = q.trim() === "" ? undefined : { q: q.trim() };
+  return apiGet<AdminSourcesResponse>("/api/admin/sources", { ...options, query });
+}

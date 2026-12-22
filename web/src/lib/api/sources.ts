@@ -8,6 +8,7 @@ export interface SourceSummary {
   kind: string;
   chars: number;
   origin?: string;
+  extractor?: string;
   createdAt: number;
   preview?: string;
 }
@@ -33,4 +34,23 @@ export function createSource(body: { title?: string; text?: string; url?: string
 export async function deleteSource(id: string): Promise<void> {
   const res = await fetch(`/api/sources/${encodeURIComponent(id)}`, { method: "DELETE", credentials: "same-origin" });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
+/** 上传文件导入资料：PDF / PPTX / 图片(OCR) / TXT / MD / HTML */
+export async function uploadSource(file: File, title?: string): Promise<SourceCreateResponse> {
+  const fd = new FormData();
+  fd.append("file", file);
+  if (title && title.trim()) fd.append("title", title.trim());
+  const res = await fetch("/api/sources/upload", { method: "POST", body: fd, credentials: "same-origin" });
+  let data: unknown = null;
+  try {
+    data = await res.json();
+  } catch {
+    /* 响应不是 JSON 时按无消息处理 */
+  }
+  if (!res.ok) {
+    const d = (data ?? {}) as { message?: string; error?: string };
+    throw new Error(d.message || d.error || `HTTP ${res.status}`);
+  }
+  return data as SourceCreateResponse;
 }

@@ -79,8 +79,53 @@ URL 抓取（`fetchSourceURL`）的限制：
 
 说明：这条检查跟随质检任务执行，不会在每次生成时自动再调一次 critic（避免额外耗时与费用）；生成后需要复核时运行一次质检即可。
 
+
+## 文件导入：PDF / PPTX / 图片 / TXT / HTML
+
+入口 `POST /api/sources/upload`（multipart，字段 `file`，可选 `title`，≤8MB）。返回与文本导入相同的 `{ok, source}`，资料带 `kind` 与 `extractor`：
+
+| 文件 | kind | extractor | 实现 |
+|---|---|---|---|
+| `.pdf` | pdf | pdf | `extract.FromPDF`：逐页 `GetPlainText` 取文本层；文字不足 10 字报「可能是扫描件」 |
+| `.pptx` | pptx | pptx | `extract.FromPPTX`：按 `ppt/slides/slideN.xml` 数字序读 `<a:t>`，按页输出「【幻灯片 N】」；标题取 `docProps/core.xml` |
+| `.png/.jpg/.jpeg/.webp` | image | ocr | 视觉模型多模态补全（`llm.CompleteVision`）：模型取 `VIBE_LEARNING_VISION_MODEL`，缺省同主模型；只输出图片文字 |
+| `.txt/.md` | text | tidy | `extract.Tidy` 整理 |
+| `.html/.htm` | html | readability-v2 | 与网页链接同一套正文提取 |
+
+- 所有结果统一经过 `extract.Tidy`（去重、去页号码、去「登录后查看 / 版权所有」等模板行），再按原规则做 50 字下限、20000 字上限与 sha256。
+- 实测（本地，`upload-data` 空目录，真实模型）：
+  - `大气散射.pptx` 0.1 秒 → kind=pptx，144 字，两页文字按序提取；
+  - `笔记.txt` 0.1 秒 → kind=text，83 字；
+  - `Rayleigh.pdf` 0.1 秒 → kind=pdf，285 字，英文三行全部提取；
+  - `ocr.png` 2.7 秒 → kind=image，82 字，中文与英文三行识别无误。
+- 安全闸门：`gate` 只对 `/api/sources/upload` 放行 `multipart/form-data`（其余写接口仍要求 JSON）；同源校验允许本机与同 Host 来源。
+
+## 网页正文提取（readability-v2）
+
+`fetchSourceURL` 不再用正则去标签，改为 `golang.org/x/net/html` 解析 DOM 后走轻量 Readability：
+
+1. 先取 `og:title` / `og:site_name` / `author`，`<title>` 与 `<h1>` 依次兜底；
+2. 删除 `script/style/noscript/iframe/svg/form/nav/header/footer/aside` 以及 `role=navigation|complementary|banner|contentinfo`、`class/id` 命中 `sidebar/footer/comment/share/recommend/cookie/popup/qrcode…` 的节点；
+3. 对 `div/section/article/main/td` 按段落字数打分（`article/main/role=main` 加分，≥20 字的 `p/li` 计入），选最高分容器；低于 80 分回退 `body`；
+4. 按 `p/h1-h6/li/blockquote/pre/figcaption/td` 顺序输出，过 `Tidy`（去重、去页号码与模板行）。
+
+实测单测 `TestFromHTMLReadability`：含导航/登录/注册/侧栏「相关推荐」/版权/脚本的页面，提取结果只保留 `<article>` 内标题与三段正文，噪声词 0 条；`TestTidyDedupAndPageNumbers` 验证重复段、`- 12 -`、`第 3 页`、模板行被清理。粘贴文本在入库前也会过 `Tidy`（实测 5 段含重复段 + 模板行的文本 → 2 段 53 字）。
+
+补充：URL 抓取仍限单页、不执行 JS；纯文本响应按文本整理；内网地址与重定向仍拒绝。
+
+## 后台资料视图
+
+`GET /api/admin/sources?q=&limit=200`（管理员）：扫描 `data/sources` 与 `data/u/<uid>/sources`，返回：
+
+- `sources`：id / uid / owner（邮箱，游客显示「游客 u…」）/ title / kind / chars / origin / extractor / createdAt / preview，最新在前；
+- `summary`：`byKind`、总字数、来源账号数、类型数；`topUsers`：按字数前五。
+- `q` 同时匹配标题、来源账号与类型。
+- 前端后台新增「资料」分区：4 个统计卡（总数 / 总字数 / 来源账号 / 平均字数）、按来源类型标签、用量前五、资料列表与搜索；概览页新增「资料总数」卡片。
+- 实测（本地账号模式 + 管理员 `admin@vibe.local`）：上传/新建两份资料后，后台显示「PPTX · 1、文本 · 1」「admin@vibe.local · 2 份 · 197 字」，列表两条记录正确；375px 无横向溢出，控制台错误 0。单测 `TestCollectAdminSources` 覆盖本机 + 两个用户、q 过滤与按用户汇总。
+
 ## 局限与下一步
 
-- 无 PDF/PPTX/图片导入；URL 抓取只做正则去标签。
 - 资料只校验「被引用」，不检查讲解是否超出资料范围（可能仍有资料外的补充）。
 - 评测目前为单样例，未做批量锚点通过率与伪造引用拦截率统计。
+- PDF 只取文本层：扫描件需走图片 OCR；中文 PDF 若缺 ToUnicode 映射可能乱码（需实测样本）。PPTX 只取文字，不含图表/批注；图片 OCR 依赖主模型视觉能力与临时视觉模型配置。
+- 网页提取不执行 JS，单页源站需可直连；动态渲染站点可能只抓到骨架。

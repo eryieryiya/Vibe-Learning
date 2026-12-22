@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   Activity,
+  FileText,
   FileWarning,
   ListChecks,
   RefreshCw,
@@ -20,11 +21,14 @@ import {
   getAdminAudit,
   getAdminOverview,
   getAdminReports,
+  getAdminSources,
   getAdminUsage,
   listAdminUsers,
   type AdminAuditEntry,
   type AdminOverview,
   type AdminReport,
+  type AdminSourcesResponse,
+  type AdminSourceRow,
   type AdminUsageDay,
   type AdminUser,
   type AdminUserAction,
@@ -33,15 +37,35 @@ import { apiErrorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
 
-type Tab = "overview" | "users" | "reports" | "usage" | "audit";
+type Tab = "overview" | "users" | "sources" | "reports" | "usage" | "audit";
 
 const TABS: Array<{ key: Tab; label: string; icon: typeof Users }> = [
   { key: "overview", label: "概览", icon: Activity },
   { key: "users", label: "账号", icon: Users },
+  { key: "sources", label: "资料", icon: FileText },
   { key: "reports", label: "举报", icon: FileWarning },
   { key: "usage", label: "用量", icon: ListChecks },
   { key: "audit", label: "审计", icon: ShieldCheck },
 ];
+
+function kindLabel(kind: string): string {
+  switch (kind) {
+    case "text":
+      return "文本";
+    case "url":
+      return "网页";
+    case "pdf":
+      return "PDF";
+    case "pptx":
+      return "PPTX";
+    case "image":
+      return "图片";
+    case "html":
+      return "HTML";
+    default:
+      return kind || "其他";
+  }
+}
 
 function fmtTime(ts: number | undefined): string {
   if (!ts || !Number.isFinite(ts)) return "";
@@ -72,6 +96,7 @@ export default function AdminPage() {
   const [reports, setReports] = useState<AdminReport[]>([]);
   const [usage, setUsage] = useState<AdminUsageDay[]>([]);
   const [audit, setAudit] = useState<AdminAuditEntry[]>([]);
+  const [sources, setSources] = useState<AdminSourcesResponse | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
@@ -88,6 +113,7 @@ export default function AdminPage() {
         getAdminReports(),
         getAdminUsage(),
         getAdminAudit(),
+        getAdminSources(appliedQ),
       ]),
     [appliedQ],
   );
@@ -96,7 +122,7 @@ export default function AdminPage() {
     if (!allowed) return;
     let alive = true;
     load().then(
-      ([ov, us, rp, ug, au]) => {
+      ([ov, us, rp, ug, au, sc]) => {
         if (!alive) return;
         setOverview(ov);
         setUsers(us.users ?? []);
@@ -104,6 +130,7 @@ export default function AdminPage() {
         setReports(rp.reports ?? []);
         setUsage(ug.days ?? []);
         setAudit(au.entries ?? []);
+        setSources(sc);
         setLoaded(true);
         setError("");
       },
@@ -233,13 +260,14 @@ export default function AdminPage() {
         <div className="mt-5">
           {tab === "overview" && overview ? (
             <div className="flex flex-col gap-4">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                 <StatCard label="账号总数" value={overview.users.total}
                   hint={`注册 ${overview.users.registered} · 游客 ${overview.users.guests}`} />
                 <StatCard label="管理员" value={overview.users.admins} hint={`停用 ${overview.users.disabled}`} />
                 <StatCard label="话题总数" value={overview.topics} hint="全站所有账号" />
                 <StatCard label="今日生成" value={overview.today.generations} hint={`${overview.today.activeUsers} 人用过`} />
                 <StatCard label="举报记录" value={overview.reports} hint="reports.jsonl 条数" />
+                <StatCard label="资料总数" value={sources?.total ?? 0} hint={`${sources?.summary.users ?? 0} 个来源账号`} />
               </div>
               <Card>
                 <CardHeader>
@@ -372,6 +400,94 @@ export default function AdminPage() {
                 )}
               </CardContent>
             </Card>
+          ) : null}
+
+          {tab === "sources" ? (
+            <div className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <StatCard label="资料总数" value={sources?.total ?? 0} hint={`当前展示 ${sources?.shown ?? 0} 条`} />
+                <StatCard label="总字数" value={sources?.summary.chars ?? 0} hint="提取后的字符数" />
+                <StatCard label="来源账号" value={sources?.summary.users ?? 0} hint={`${sources?.summary.kinds ?? 0} 种来源类型`} />
+                <StatCard
+                  label="平均字数"
+                  value={sources && sources.total > 0 ? Math.round(sources.summary.chars / sources.total) : 0}
+                  hint="每份资料的平均字符数"
+                />
+              </div>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">按来源类型</CardTitle>
+                  <CardDescription>文本 / 网页 / PDF / PPTX / 图片 的导入量；网页为正文提取后保存，图片走视觉模型 OCR。</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {sources && Object.keys(sources.summary.byKind).length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {Object.entries(sources.summary.byKind).map(([k, n]) => (
+                        <span key={k} className="rounded-full border border-border px-2 py-0.5 text-xs">
+                          {kindLabel(k)} · {n}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">还没有资料。</p>
+                  )}
+                  {sources && sources.topUsers.length > 0 ? (
+                    <div className="mt-3 flex flex-col gap-1">
+                      <p className="text-xs text-muted-foreground">用量前五（按字数）</p>
+                      {sources.topUsers.map((u) => (
+                        <p key={u.uid || "local"} className="text-xs">
+                          <span className="font-medium">{u.owner}</span>
+                          <span className="text-muted-foreground"> · {u.count} 份 · {u.chars} 字</span>
+                        </p>
+                      ))}
+                    </div>
+                  ) : null}
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">资料列表</CardTitle>
+                  <CardDescription>跨账号汇总（含本机资料），最新在前；搜索框同时过滤账号与资料。</CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3">
+                  <form onSubmit={search} className="flex flex-wrap gap-2">
+                    <Input
+                      value={q}
+                      onChange={(e) => setQ(e.target.value)}
+                      placeholder="按标题 / 来源 / 账号搜索"
+                      aria-label="搜索资料"
+                      className="h-8 w-64 text-sm"
+                    />
+                    <Button type="submit" variant="outline" size="sm">
+                      <Search aria-hidden="true" />
+                      搜索
+                    </Button>
+                  </form>
+                  {!sources || sources.sources.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">没有符合条件的资料。</p>
+                  ) : (
+                    <ul className="flex flex-col gap-2">
+                      {sources.sources.map((s: AdminSourceRow) => (
+                        <li key={`${s.uid}-${s.id}`} className="rounded-md border border-border bg-card p-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="min-w-0 truncate text-sm font-medium">{s.title || s.id}</p>
+                            <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+                              {kindLabel(s.kind)} · {s.chars} 字
+                            </span>
+                          </div>
+                          <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                            {s.owner} · {fmtTime(s.createdAt)}
+                            {s.extractor ? ` · 提取 ${s.extractor}` : ""}
+                            {s.origin ? ` · ${s.origin}` : ""}
+                          </p>
+                          {s.preview ? <p className="mt-1 text-xs text-muted-foreground">{s.preview}…</p> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           ) : null}
 
           {tab === "reports" ? (

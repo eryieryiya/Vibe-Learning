@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"vibe-learning/internal/extract"
 )
 
 // 资料导入与出处锚点：
@@ -42,6 +43,7 @@ type sourceRec struct {
 	Chars     int     `json:"chars"`
 	Hash      string  `json:"sha256"`
 	Origin    string  `json:"origin,omitempty"`
+	Extractor string  `json:"extractor,omitempty"`
 	CreatedAt float64 `json:"createdAt"`
 }
 
@@ -199,10 +201,21 @@ func fetchSourceURL(raw string) (title, text string, err error) {
 		return "", "", errors.New("读取页面失败")
 	}
 	rawHTML := string(b)
-	if m := reTitle.FindStringSubmatch(rawHTML); len(m) == 2 {
-		title = strings.TrimSpace(html.UnescapeString(reTags.ReplaceAllString(m[1], " ")))
+	if strings.Contains(ct, "text/plain") {
+		text = extract.Tidy(rawHTML)
+		if len([]rune(text)) < 50 {
+			return "", "", errors.New("页面没有可读正文（至少 50 字）")
+		}
+		return "", text, nil
 	}
-	text = htmlToText(rawHTML)
+	art := extract.FromHTML(b)
+	title = art.Title
+	if title == "" {
+		if m := reTitle.FindStringSubmatch(rawHTML); len(m) == 2 {
+			title = strings.TrimSpace(html.UnescapeString(reTags.ReplaceAllString(m[1], " ")))
+		}
+	}
+	text = art.Text
 	if len([]rune(text)) < 50 {
 		return "", "", errors.New("页面没有可读正文（至少 50 字）")
 	}
@@ -356,7 +369,7 @@ func (s *Server) collectSources(ids []string) ([]*sourceRec, []sourceRef, string
 
 func sourceView(rec *sourceRec) map[string]any {
 	return map[string]any{"id": rec.ID, "title": rec.Title, "kind": rec.Kind, "chars": rec.Chars, "origin": rec.Origin,
-		"createdAt": rec.CreatedAt, "preview": clipRunes(rec.Text, 80)}
+		"extractor": rec.Extractor, "createdAt": rec.CreatedAt, "preview": clipRunes(rec.Text, 80)}
 }
 
 // ---- HTTP handlers ----
@@ -381,8 +394,9 @@ func (s *Server) sourcesHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		kind := "text"
 		origin := ""
+		extractor := "tidy"
 		title := strings.TrimSpace(body.Title)
-		text := strings.TrimSpace(body.Text)
+		text := extract.Tidy(body.Text)
 		if u := strings.TrimSpace(body.URL); u != "" {
 			t, fetched, err := fetchSourceURL(u)
 			if err != nil {
@@ -391,6 +405,7 @@ func (s *Server) sourcesHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			kind = "url"
 			origin = u
+			extractor = "readability-v2"
 			text = fetched
 			if title == "" {
 				title = t
@@ -415,7 +430,7 @@ func (s *Server) sourcesHandler(w http.ResponseWriter, r *http.Request) {
 		sum := sha256.Sum256([]byte(text))
 		rec := &sourceRec{
 			ID: "s" + hexRand(5), Title: title, Kind: kind, Text: text, Chars: len([]rune(text)),
-			Hash: hex.EncodeToString(sum[:]), Origin: origin, CreatedAt: float64(time.Now().Unix()),
+			Hash: hex.EncodeToString(sum[:]), Origin: origin, Extractor: extractor, CreatedAt: float64(time.Now().Unix()),
 		}
 		if err := s.saveSource(rec); err != nil {
 			writeJSON(w, 500, map[string]any{"error": err.Error()})

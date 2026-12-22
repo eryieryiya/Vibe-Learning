@@ -17,8 +17,12 @@ func ctIsJSON(ct string) bool {
 	return strings.EqualFold(strings.TrimSpace(strings.SplitN(ct, ";", 2)[0]), "application/json")
 }
 
-// originOK：浏览器跨站请求必带 Origin；只放行本机来源，命令行工具（无 Origin）放行。
-func originOK(origin string) bool {
+func ctIsMultipart(ct string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(ct)), "multipart/form-data")
+}
+
+// originOK：浏览器跨站请求必带 Origin；放行本机来源与同主机来源（线上经反向代理），命令行工具（无 Origin）放行。
+func originOK(origin, host string) bool {
 	if origin == "" {
 		return true
 	}
@@ -30,7 +34,7 @@ func originOK(origin string) bool {
 	case "127.0.0.1", "localhost", "::1":
 		return true
 	}
-	return false
+	return host != "" && strings.EqualFold(u.Host, host)
 }
 
 const pageCSP = "default-src 'self'; img-src 'self' data: blob:; " +
@@ -48,12 +52,14 @@ func (s *Server) gate(next http.Handler) http.Handler {
 		switch r.Method {
 		case http.MethodGet, http.MethodHead, http.MethodOptions:
 		default:
-			if !ctIsJSON(r.Header.Get("Content-Type")) {
+			ct := r.Header.Get("Content-Type")
+			multipartOK := r.URL.Path == "/api/sources/upload" && ctIsMultipart(ct)
+			if !ctIsJSON(ct) && !multipartOK {
 				writeJSON(w, 415, map[string]any{"error": "unsupported_media_type",
 					"message": "只接受 application/json"})
 				return
 			}
-			if !originOK(r.Header.Get("Origin")) {
+			if !originOK(r.Header.Get("Origin"), r.Host) {
 				writeJSON(w, 403, map[string]any{"error": "forbidden_origin",
 					"message": "跨站请求被拒绝"})
 				return
