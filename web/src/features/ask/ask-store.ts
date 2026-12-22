@@ -20,11 +20,14 @@ export interface AskState {
   knowns: string[];
   /** 我最卡哪一步 */
   stuck: string;
+  /** 选中的资料 id（最多 3 个） */
+  sourceIds: string[];
   /** 最近一次开出的新话题；seq 变化时由挂载中的输入框负责跳转 */
   created: { id: string; seq: number } | null;
   setDraft: (draft: string) => void;
   toggleKnown: (name: string) => void;
   setStuck: (stuck: string) => void;
+  toggleSourceId: (id: string) => void;
   submit: () => void;
   /** 跳转完成后标记已处理，避免重新挂载时又跳一次 */
   ackCreated: (seq: number) => void;
@@ -41,6 +44,7 @@ export const useAskStore = create<AskState>()((set, get) => ({
   failure: null,
   knowns: [],
   stuck: "",
+  sourceIds: [],
   created: null,
   setDraft: (draft) => set({ draft }),
   toggleKnown: (name) =>
@@ -51,19 +55,26 @@ export const useAskStore = create<AskState>()((set, get) => ({
       return { knowns: [...state.knowns, name] };
     }),
   setStuck: (stuck) => set({ stuck }),
+  toggleSourceId: (id) =>
+    set((state) => {
+      if (state.sourceIds.includes(id)) return { sourceIds: state.sourceIds.filter((x) => x !== id) };
+      if (state.sourceIds.length >= 3) return {};
+      return { sourceIds: [...state.sourceIds, id] };
+    }),
   submit: () => {
     const { draft, status } = get();
     const question = draft.trim();
     if (question === "" || status === "generating") return;
-    const { knowns, stuck } = get();
+    const { knowns, stuck, sourceIds } = get();
     set({ status: "generating", startedAt: Date.now(), failure: null });
-    askNewStream(question, { knowns, stuck }, (id) => {
+    askNewStream(question, { knowns, stuck, sourceIds }, (id) => {
       const prevSeq = get().created?.seq ?? 0;
       set({
         status: "idle",
         draft: "",
         knowns: [],
         stuck: "",
+        sourceIds: [],
         failure: null,
         created: { id, seq: prevSeq + 1 },
       });

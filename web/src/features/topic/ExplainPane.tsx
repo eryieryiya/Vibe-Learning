@@ -29,6 +29,8 @@ import { readableError } from "./explain/readable-error";
 import { QualityDialog } from "./explain/QualityDialog";
 import "./explain/markdown.css";
 
+const EMPTY_SOURCES: Array<{ id: string; title?: string }> = [];
+
 const POLL_INTERVAL_MS = 3000;
 const POLL_MAX = 20; // 20 次 × 3 秒 = 1 分钟
 const TURN_LIMIT = 3;
@@ -217,6 +219,11 @@ export function ExplainPane(props: { topicId: string }) {
   const safeStep = pageCount > 0 ? Math.max(0, Math.min(pageCount - 1, step)) : 0;
   const current = allMode ? null : steps[safeStep];
   const detail = current?.detail ?? "";
+  const sources = useTopicStore(
+    (s) => (s.record?.sources as Array<{ id: string; title?: string }> | undefined) ?? EMPTY_SOURCES,
+  );
+  const anchor = current?.anchor;
+  const anchorSource = anchor ? sources.find((x) => x.id === anchor.sourceId) : undefined;
   const points = Array.isArray(current?.points) ? current.points : [];
   const missingDetail = !detail.trim();
   const anyMissingDetail = steps.some((item) => !item?.detail?.trim());
@@ -524,6 +531,21 @@ export function ExplainPane(props: { topicId: string }) {
                     </li>
                   ))}
                 </ul>
+              ) : null}
+              {anchor ? (
+                <div className="mt-1 flex flex-col gap-0.5 rounded-md border border-border/70 bg-muted/40 px-2.5 py-1.5 text-xs leading-relaxed">
+                  <span>
+                    <span className="text-muted-foreground">
+                      出处 · {anchorSource?.title || anchor.sourceId || "资料"}：
+                    </span>
+                    「{anchor.quote}」
+                  </span>
+                  <span className={anchor.verified ? "text-brand" : "text-destructive"}>
+                    {anchor.verified
+                      ? "✓ 已核对为资料原文"
+                      : `未在资料中找到${anchor.reason ? `（${anchor.reason}）` : ""}`}
+                  </span>
+                </div>
               ) : null}
             </article>
           ) : (

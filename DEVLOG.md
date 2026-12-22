@@ -654,3 +654,17 @@ data/
   - 四页 detail 落盘顺序：164 → 158 → 161 → 133 字；57.6 秒 `generating=false`；`__errs` 为 0。
 - 发现并修复：全新数据目录没有 `topics/` 等子目录，`/api/topics` 报 500（前端显示「后端处理失败」）→ `store.New` 启动时自动 `MkdirAll` 建 `topics / concepts / courses / notes / trash`。
 - 局限：首图耗时随模型波动（7.6–28.3 秒），降方差需要缩短 outline 输出或并行预热，留待后续。
+
+
+---
+
+## 28. 2026-12-22 资料导入与出处锚点（P2）
+
+| 项 | 改动 | 验证 |
+|---|---|---|
+| 资料库 | `api/sources.go`：`data/<root>/sources/<id>.json`；`POST/GET /api/sources`、`GET/DELETE /api/sources/<id>`；50–20000 字；URL 抓取（http/https、15s、400KB、拒绝内网与 file://、正则去标签转文本） | `sources_test.go`：CRUD、进提示词、URL 拒绝 127.0.0.1 / 169.254.169.254 / file:// |
+| 提示词与锚点 | 提问带 `sourceIds`（最多 3 份，合计 12000 字预算）；extra 追加【参考资料】与 anchor 输出要求；`verifyAnchors` 归一（空白/全半角/智能引号/省略号/小写）后做原文子串校验；失败 `verified:false + reason` 进 warnings；`sourceId` 写错按 quote 反查；话题落 `sources / sourceIds / anchorStats` | 单测：归一、编造/过短拒绝、反查、统计；端到端（真实模型+135 字资料）：outline 11.5s、`anchorStats 4/4 verified`、四页正文 180/170/166/192 字、31.0s done |
+| 界面 | `SourcePicker.tsx`：资料多选（≤3）+ 粘贴/URL 弹窗新建；`ask-store.sourceIds`；`askNewStream/askNew` 带 sourceIds；`ExplainPane` 每页展示「出处 · 标题：「quote」」与已核对/未找到标记 | typecheck / lint / vitest 126 / build 通过（浏览器未再手点） |
+| 文档 | `docs/SOURCES.md`；README 能力表新增「资料与出处」行与文档链接 | — |
+| 版本 | `0.8-go` | — |
+| 未做 | critic 复核引用是否支持论述；PDF/PPTX；批量锚点通过率评测 | — |

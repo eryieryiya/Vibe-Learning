@@ -35,6 +35,7 @@ var eventKinds = map[string]string{
 	"/api/course":     "course",
 	"/api/project":    "",
 	"/api/agent/plan": "agent",
+	"/api/sources":    "source",
 }
 
 func (s *Server) recordEvent(r *http.Request, uid string) {

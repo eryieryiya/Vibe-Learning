@@ -14,6 +14,7 @@
 |---|---|
 | 讲解 | 模型只产出结构（节点、连线、分页），坐标与排版由本地代码计算；`/api/ask/stream` 先返回骨架（SSE `outline`）再逐页推送正文（`page`），本地样例 7.6 秒出图、31.5 秒全文 |
 | 记得住 | 每页随堂检验、闭卷重建（逐页评分报漏点）、讲一遍（模型扮听众追问并报缺口）；缺口自动变成疑点 |
+| 资料与出处 | 粘贴文本 / 抓取网页 → `/api/sources`；提问带 `sourceIds`，每页必带 `anchor {sourceId, quote}`，服务端按去空白+全半角归一后核对原文，失败标 `verified:false` 并进 warnings；讲解页显示「出处」块 | `go/internal/api/sources.go`、`docs/SOURCES.md` |
 | 学习顾问 | 只读 tool-calling：模型自己决定查「到期/话题/统计/搜索」，把工具轨迹与最终建议一起返回 |
 | 数据归你 | 内容是可导出的 JSON + Markdown；账号事件进 SQLite；一个二进制 + `docker compose up -d --build` 即可上线 |
 
@@ -99,4 +100,5 @@ Dockerfile, docker-compose.yml, Caddyfile, .env.example
 - [docs/AGENT.md](docs/AGENT.md)：学习顾问的工具循环、工具白名单、安全边界
 - [docs/EVAL.md](docs/EVAL.md)：Agent 评测口径、结果与局限
 - [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)：`/metrics`、healthz、事件表与运维日志
+- [docs/SOURCES.md](docs/SOURCES.md)：资料导入、提示词约束、锚点校验规则与局限
 - [DEVLOG.md](DEVLOG.md)：逐次改动与验证记录

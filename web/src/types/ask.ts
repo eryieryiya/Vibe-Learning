@@ -11,6 +11,8 @@ export interface AskRequest {
   knowns?: string[];
   /** 我最卡哪一步 */
   stuck?: string;
+  /** 参考资料 id（最多 3 个） */
+  sourceIds?: string[];
 }
 
 /** 新话题 */

@@ -47,6 +47,8 @@ export interface SpecStep {
   /** 追问新增的页带它来自第几问 */
   turn?: string;
   editedBy?: string;
+  /** 出处锚点：quote 为资料原文片段；verified 由服务端核对后写入 */
+  anchor?: { sourceId?: string; quote?: string; verified?: boolean; reason?: string };
 }
 
 export interface QuizItem {

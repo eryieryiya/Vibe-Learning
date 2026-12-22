@@ -114,6 +114,11 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 			extra += "\n我最卡的是：" + stuck + "。正文必须正面回答这一点。"
 		}
 	}
+	sourceIDs := stringList(body["sourceIds"], 3, 24)
+	sourceRecs, sourceRefs, sourceExtra := s.collectSources(sourceIDs)
+	if sourceExtra != "" {
+		extra += "\n\n" + sourceExtra
+	}
 	res, err := generate.RunWithExtra(client, q, pages, extra)
 	if err != nil {
 		writeJSON(w, 200, map[string]any{"error": "upstream_unavailable",
@@ -121,6 +126,13 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	spec := res.Spec
+	anchorStats, anchorWarn := verifyAnchors(spec, sourceRecs)
+	if len(anchorWarn) > 0 {
+		res.Warnings = append(res.Warnings, anchorWarn...)
+	}
+	if sourceRefs == nil {
+		sourceRefs = []sourceRef{}
+	}
 
 	now := float64(time.Now().Unix())
 	id := store.NewTopicID()
@@ -145,6 +157,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		"v": 2, "id": id, "question": q, "createdAt": now, "updatedAt": now,
 		"knowns": knowns, "stuck": stuck,
 		"tags": tags, "spec": spec,
+		"sourceIds": sourceIDs, "sources": sourceRefs, "anchorStats": anchorStats,
 		"turns": []any{map[string]any{
 			"id": "t1", "q": q, "at": now, "kind": "initial",
 			"addedNodes": addedNodes, "addedSteps": addedSteps,
@@ -175,6 +188,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, 200, map[string]any{"id": id, "conceptId": cid, "spec": spec,
+		"sources": sourceRefs, "anchorStats": anchorStats,
 		"warnings": res.Warnings, "attempts": res.Attempts})
 }
 

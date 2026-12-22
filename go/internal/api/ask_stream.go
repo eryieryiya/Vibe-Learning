@@ -82,6 +82,14 @@ func (s *Server) askStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	sourceIDs := stringList(body["sourceIds"], 3, 24)
+	sourceRecs, sourceRefs, sourceExtra := s.collectSources(sourceIDs)
+	if sourceExtra != "" {
+		extra += "\n\n" + sourceExtra
+	}
+	if sourceIDs == nil {
+		sourceIDs = []string{}
+	}
 	// 第一段：骨架（这一步完成前不进 SSE，失败按旧格式返回 JSON）
 	outline, err := generate.Outline(client, q, pages, extra)
 	if err != nil {
@@ -89,6 +97,13 @@ func (s *Server) askStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	spec := outline.Spec
+	anchorStats, anchorWarn := verifyAnchors(spec, sourceRecs)
+	if len(anchorWarn) > 0 {
+		outline.Warnings = append(outline.Warnings, anchorWarn...)
+	}
+	if sourceRefs == nil {
+		sourceRefs = []sourceRef{}
+	}
 	now := float64(time.Now().Unix())
 	id := store.NewTopicID()
 	tags, _ := spec["tags"].([]any)
@@ -110,6 +125,7 @@ func (s *Server) askStream(w http.ResponseWriter, r *http.Request) {
 	rec := map[string]any{
 		"v": 2, "id": id, "question": q, "createdAt": now, "updatedAt": now,
 		"knowns": knowns, "stuck": stuck, "tags": tags, "spec": spec,
+		"sourceIds": sourceIDs, "sources": sourceRefs, "anchorStats": anchorStats,
 		"turns": []any{map[string]any{
 			"id": "t1", "q": q, "at": now, "kind": "initial",
 			"addedNodes": addedNodes, "addedSteps": addedSteps,
@@ -138,7 +154,7 @@ func (s *Server) askStream(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
-	send("outline", map[string]any{"id": id, "spec": spec, "warnings": outline.Warnings})
+	send("outline", map[string]any{"id": id, "spec": spec, "warnings": outline.Warnings, "sources": sourceRefs, "anchorStats": anchorStats})
 
 	// 第二段：逐页补正文并落盘
 	for i := range steps {

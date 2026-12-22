@@ -171,6 +171,9 @@ func (s *Server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/calendar.ics", s.calendarICS)
 	mux.HandleFunc("/api/feedback", s.feedback)
 	mux.HandleFunc("/api/import", s.importData)
+	// 资料导入与出处锚点
+	mux.HandleFunc("/api/sources", s.sourcesHandler)
+	mux.HandleFunc("/api/sources/", s.sourceItem)
 	// 学习顾问：只读 tool-calling 循环
 	mux.HandleFunc("/api/agent/plan", s.agentPlan)
 	mux.HandleFunc("/api/agent/apply", s.agentApply)

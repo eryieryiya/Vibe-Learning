@@ -22,6 +22,7 @@ export function ask(body: AskRequest, options?: RequestOptions): Promise<AskResp
 export interface AskExtras {
   knowns?: string[];
   stuck?: string;
+  sourceIds?: string[];
 }
 
 /** 「画新的」：永远开新话题 */
@@ -33,6 +34,7 @@ export function askNew(
   const body: AskRequest & AskExtras = { question, mode: "new" };
   if (extra?.knowns && extra.knowns.length > 0) body.knowns = extra.knowns;
   if (extra?.stuck && extra.stuck.trim() !== "") body.stuck = extra.stuck.trim();
+  if (extra?.sourceIds && extra.sourceIds.length > 0) body.sourceIds = extra.sourceIds;
   return ask(body, options);
 }
 
@@ -86,6 +88,7 @@ export async function askNewStream(
   const body: AskRequest & AskExtras = { question, mode: "new" };
   if (extra?.knowns && extra.knowns.length > 0) body.knowns = extra.knowns;
   if (extra?.stuck && extra.stuck.trim() !== "") body.stuck = extra.stuck.trim();
+  if (extra?.sourceIds && extra.sourceIds.length > 0) body.sourceIds = extra.sourceIds;
   const res = await fetch("/api/ask/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

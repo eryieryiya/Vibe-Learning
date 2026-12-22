@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { listConcepts } from "@/lib/api/concepts";
 import { cn } from "@/lib/utils";
+import { SourcePicker } from "@/features/sources/SourcePicker";
 import { ASK_INPUT_ID, useAskStore, type AskFailure } from "./ask-store";
 
 function formatElapsed(seconds: number): string {
@@ -163,6 +164,8 @@ export function AskBox({ className, autoFocus = false }: { className?: string; a
           </div>
         </div>
       ) : null}
+
+      <SourcePicker />
 
       <Button onClick={submit} disabled={generating || draft.trim() === ""}>
         {generating ? (
