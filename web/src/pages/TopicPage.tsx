@@ -36,6 +36,7 @@ export default function TopicPage() {
   const pageParam = searchParams.get("page");
 
   const status = useTopicStore((state) => state.status);
+  const record = useTopicStore((state) => state.record);
   const focusMode = useTopicStore((state) => state.focusMode);
   const conceptCardId = useTopicStore((state) => state.conceptCardId);
   const quizOpen = useTopicStore((state) => state.quizOpen);
@@ -52,6 +53,17 @@ export default function TopicPage() {
   const setNoteOpen = useTopicStore((state) => state.setNoteOpen);
 
   useTopicShortcuts();
+
+  // 流式生成中：骨架已落盘，正文逐页写入；每 1.5 秒拉一次直到 generating 变 false
+  useEffect(() => {
+    if (record?.generating !== true) return;
+    const timer = window.setInterval(() => {
+      refresh().catch(() => {
+        // 单次失败忽略，下一轮再试
+      });
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [record?.generating, refresh]);
 
   // 换话题：重置视图状态并拉记录；向导示例话题走本地数据
   useEffect(() => {

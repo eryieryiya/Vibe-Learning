@@ -60,6 +60,10 @@ func (s *Server) Routes() http.Handler {
 	s.register(base)
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
+		if p == "/metrics" {
+			s.metricsHandler(w, r)
+			return
+		}
 		if strings.HasPrefix(p, "/api/auth/") {
 			s.authHandler(w, r)
 			return
@@ -92,7 +96,7 @@ func (s *Server) Routes() http.Handler {
 		}
 		base.ServeHTTP(w, r)
 	})
-	return s.gate(h)
+	return s.gate(s.metricsWrap(h))
 }
 
 func (s *Server) register(mux *http.ServeMux) {
@@ -107,6 +111,7 @@ func (s *Server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/due", s.due)
 	mux.HandleFunc("/api/review", s.review)
 	mux.HandleFunc("/api/ask", s.ask)
+	mux.HandleFunc("/api/ask/stream", s.askStream)
 	mux.HandleFunc("/api/settings", s.settings) // GET + POST 同路由
 	mux.HandleFunc("/api/concept/link", s.conceptLink)
 	mux.HandleFunc("/api/concept/unlink", s.conceptUnlink)

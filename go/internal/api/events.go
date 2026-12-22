@@ -24,6 +24,7 @@ func (r *statusRecorder) Write(b []byte) (int, error) {
 
 var eventKinds = map[string]string{
 	"/api/ask":        "ask",
+	"/api/ask/stream": "ask",
 	"/api/rebuild":    "rebuild",
 	"/api/checkpoint": "checkpoint",
 	"/api/reteach":    "reteach",
@@ -45,4 +46,11 @@ func (s *Server) recordEvent(r *http.Request, uid string) {
 		return
 	}
 	s.DB.AddEvent(uid, kind, "", nil)
+}
+
+// Flush 透传，SSE 需要（statusRecorder 会包在 ResponseWriter 外层）。
+func (r *statusRecorder) Flush() {
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }

@@ -12,7 +12,7 @@
 
 | | |
 |---|---|
-| 讲解 | 模型只产出结构（节点、连线、分页），坐标与排版由本地代码计算；第 k 页只显示讲到的那部分，图随讲解生长 |
+| 讲解 | 模型只产出结构（节点、连线、分页），坐标与排版由本地代码计算；`/api/ask/stream` 先返回骨架（SSE `outline`）再逐页推送正文（`page`），本地样例 7.6 秒出图、31.5 秒全文 |
 | 记得住 | 每页随堂检验、闭卷重建（逐页评分报漏点）、讲一遍（模型扮听众追问并报缺口）；缺口自动变成疑点 |
 | 学习顾问 | 只读 tool-calling：模型自己决定查「到期/话题/统计/搜索」，把工具轨迹与最终建议一起返回 |
 | 数据归你 | 内容是可导出的 JSON + Markdown；账号事件进 SQLite；一个二进制 + `docker compose up -d --build` 即可上线 |
@@ -25,7 +25,7 @@
 | 后端全栈 | Go 标准库 HTTP 服务，60+ 接口；账号/游客、PBKDF2 口令、会话、按账号隔离数据、每日额度、IP 限速与全站上限、管理员后台与审计日志 | `go/internal/api/`、`go/cmd/` |
 | 数据库管理 | SQLite（纯 Go 驱动、WAL、v2 迁移、外键、唯一索引）：账号、会话、额度、IP 限流、审计、行为事件；旧 JSON 自动导入；内容仍为文件 + 原子写 | `go/internal/db/`、`docs/DATABASE.md` |
 | Agent 应用 | `/api/agent/plan` 只读工具循环（due/topic/stats/search）+ `propose_slots` 提案，用户确认后走 `/api/agent/apply`；返回轨迹与提案；假模型单测 + 20 条评测：成功 20/20、工具命中 20/20、平均 9.2 秒 | `go/internal/api/agent.go`、`docs/AGENT.md`、`docs/EVAL.md` |
-| 自动化运维 | GitHub Actions：lint/typecheck/测试/构建 + 打 tag 自动发 Release 与 GHCR 镜像；服务器 systemd 常驻、定时器自动拉取发布、每日备份、/healthz 巡检 | `.github/workflows/`、`docs/CICD.md` |
+| 自动化运维 | GitHub Actions：lint/typecheck/测试/构建 + 打 tag 自动发 Release 与 GHCR 镜像；服务器 systemd 常驻、定时器自动拉取发布、每日备份；`/healthz` 巡检与 `/metrics`（Prometheus 文本：请求计数/耗时/事件） | `.github/workflows/`、`docs/CICD.md`、`docs/OBSERVABILITY.md` |
 | 工程质量 | Go 单测（口令、限流、迁移、种子）、vitest 126 项、ESLint 0 warning、typecheck、CI 四道门 | `go/**/*_test.go`、`web/src/**/*.test.ts` |
 
 规模：Go 约 10k 行、前端约 19.6k 行 TS/TSX。
@@ -98,4 +98,5 @@ Dockerfile, docker-compose.yml, Caddyfile, .env.example
 - [docs/DATABASE.md](docs/DATABASE.md)：SQLite schema、迁移、索引、查询、备份
 - [docs/AGENT.md](docs/AGENT.md)：学习顾问的工具循环、工具白名单、安全边界
 - [docs/EVAL.md](docs/EVAL.md)：Agent 评测口径、结果与局限
+- [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)：`/metrics`、healthz、事件表与运维日志
 - [DEVLOG.md](DEVLOG.md)：逐次改动与验证记录

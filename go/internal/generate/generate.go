@@ -15,6 +15,7 @@ import (
 var promptsJSON []byte
 
 var systemPrompt, nodeSys, rewriteSys string
+var outlineSys, pageSys string
 var gradeSys, followupSys, courseSys, clarifySys, doubtResolver, criticSys, reviseSys, styleFixSys, lectureSys string
 
 func init() {
@@ -31,6 +32,8 @@ func init() {
 		ReviseSys     string `json:"revise_sys"`
 		StyleFixSys   string `json:"style_fix_sys"`
 		LectureSys    string `json:"lecture_sys"`
+		OutlineSys    string `json:"outline_sys"`
+		PageSys       string `json:"page_sys"`
 	}
 	if json.Unmarshal(promptsJSON, &d) == nil {
 		systemPrompt, nodeSys, rewriteSys = d.System, d.NodeSys, d.RewriteSys
@@ -38,6 +41,7 @@ func init() {
 		clarifySys, doubtResolver, criticSys, reviseSys = d.ClarifySys, d.DoubtResolver, d.CriticSys, d.ReviseSys
 		styleFixSys = d.StyleFixSys
 		lectureSys = d.LectureSys
+		outlineSys, pageSys = d.OutlineSys, d.PageSys
 	}
 }
 
@@ -51,6 +55,8 @@ func CriticSystem() string        { return criticSys }
 func ReviseSystem() string        { return reviseSys }
 func StyleFixSystem() string      { return styleFixSys }
 func LectureSystem() string       { return lectureSys }
+func OutlineSystem() string       { return outlineSys }
+func PageSystem() string          { return pageSys }
 
 // NodeSystem / RewriteSystem 给节点注释与改写用，原文同 Python。
 func NodeSystem() string    { return nodeSys }

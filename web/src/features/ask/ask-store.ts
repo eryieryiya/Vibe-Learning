@@ -1,6 +1,5 @@
 import { create } from "zustand";
-import { toast } from "@/components/ui/sonner";
-import { askNew, isAskNew } from "@/lib/api/ask";
+import { askNewStream } from "@/lib/api/ask";
 import { apiErrorMessage, isApiError, type ApiErrorKind } from "@/lib/api/client";
 
 /** 「画新的」输入框的 DOM id：命令面板的「去提问」靠它聚焦 */
@@ -53,43 +52,33 @@ export const useAskStore = create<AskState>()((set, get) => ({
     }),
   setStuck: (stuck) => set({ stuck }),
   submit: () => {
-    const { draft, status, created } = get();
+    const { draft, status } = get();
     const question = draft.trim();
     if (question === "" || status === "generating") return;
     const { knowns, stuck } = get();
     set({ status: "generating", startedAt: Date.now(), failure: null });
-    askNew(question, { knowns, stuck }).then(
-      (response) => {
-        if (!isAskNew(response)) {
-          const message =
-            "message" in response && response.message ? response.message : "没有开出新话题";
-          set({ status: "error", failure: { message, kind: "http", code: response.kind } });
-          return;
-        }
-        set({
-          status: "idle",
-          draft: "",
-          knowns: [],
-          stuck: "",
-          failure: null,
-          created: { id: response.id, seq: (created?.seq ?? 0) + 1 },
-        });
-        const warnings = Array.isArray(response.warnings) ? response.warnings : [];
-        if (warnings.length > 0) {
-          toast.success("已开新的一篇", { description: `已自动修正：${warnings.join("；")}` });
-        }
-      },
-      (error: unknown) => {
-        set({
-          status: "error",
-          failure: {
-            message: apiErrorMessage(error),
-            kind: isApiError(error) ? error.kind : "unknown",
-            code: isApiError(error) ? error.code : "",
-          },
-        });
-      },
-    );
+    askNewStream(question, { knowns, stuck }, (id) => {
+      const prevSeq = get().created?.seq ?? 0;
+      set({
+        status: "idle",
+        draft: "",
+        knowns: [],
+        stuck: "",
+        failure: null,
+        created: { id, seq: prevSeq + 1 },
+      });
+    }).catch((error: unknown) => {
+      // 大纲已返回（状态已置 idle）之后断流不算失败：页面会继续轮询已落盘的页
+      if (get().status !== "generating") return;
+      set({
+        status: "error",
+        failure: {
+          message: apiErrorMessage(error),
+          kind: isApiError(error) ? error.kind : "unknown",
+          code: isApiError(error) ? error.code : "",
+        },
+      });
+    });
   },
   ackCreated: (seq) => {
     const { created } = get();

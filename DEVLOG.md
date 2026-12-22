@@ -628,3 +628,17 @@ data/
 | Agent | `agent.go` 拆出可注入的 `agentRun`；新增 `propose_slots`（只生成提案，不写盘）与 `/api/agent/apply`（仅 `set_slots`，`normSlots` 再校验）；`/api/agent/plan` 接入每日额度与 IP 限速；前端「学习顾问」显示提案与「应用时段」按钮；system prompt 更新 | `agent_test.go` 4 项（工具→提案→final、未知工具/非 JSON/模型错误、apply 白名单与非法时段、评测集 20 条）；vitest 126、typecheck/lint 通过 |
 | 评测 | `cmd/agent-eval` + `testdata/agent_goals.json`（20 条）；本地实测：成功 20/20、工具命中 20/20、平均工具数 2.4、平均 9.18 秒、p95 12.78 秒；`docs/EVAL.md` 记录口径与局限 | 结果 json 在 scratch/agent_eval.json |
 | 未做 | P1 第三项「流式」尚未开始；P2 资料/出处锚点、可观测性未开始 | — |
+
+
+---
+
+## 26. 2026-12-22 P1-3 流式生成 + 可观测性
+
+| 项 | 改动 | 验证 |
+|---|---|---|
+| 两段式生成 | `prompts.json` 新增 `outline_sys` / `page_sys`；`generate/stream.go`：`Outline`（结构+分页大纲，detail 置空，失败重试一次）、`PageDetail`（按页补 detail+points，<60 字重试）；`stream_test.go` | `go test ./internal/generate` 通过 |
+| 流式接口 | `POST /api/ask/stream`（SSE）：`outline`（立即返回骨架并生成 `generating:true` 草稿）→ 每页 `page`（落盘后推送）→ `done`（`generating:false`，写概念卡）；`page_error` 单页失败不中断；`statusRecorder` 增加 `Flush`；只支持新话题，追问仍走 `/api/ask`；计入每日额度 | 本地真实调用：outline 7.6s，page 13.4 / 25.0 / 28.1 / 31.4s，done 31.5s（单次旧流程约 52s）；落盘 4 页 detail 长度 155/202/151/114，`generating=false` |
+| 前端 | `lib/api/ask.ts` 新增 `askNewStream`（fetch + SSE 解析，outline 即触发跳转）；`ask-store.submit` 改用流式，大纲返回后断流不算失败；`TopicPage` 在 `record.generating` 时每 1.5s 调 `refresh()` | typecheck / lint / vitest 126 / build 通过 |
+| 可观测性 | `api/metrics.go`：最外层 `metricsWrap` 记录 class/method/status 计数与 sum/count；`GET /metrics`（Prometheus 文本：uptime、topics、请求、耗时、db 大小、events 按 kind）；`docs/OBSERVABILITY.md`；`uptime.yml` 走 `vars.UPTIME_URL` | `/metrics` 实测输出正常（含 ask_stream 请求与耗时） |
+| 版本 | `0.7-go` | — |
+| 未做 | 资料导入与出处锚点（P2 业务重点）、请求级结构化日志/直方图/告警 | — |
