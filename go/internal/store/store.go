@@ -23,7 +23,13 @@ type Store struct {
 	Root string
 }
 
-func New(root string) *Store { return &Store{Root: root} }
+func New(root string) *Store {
+	// 全新部署时目录还不存在：先建好，避免列表接口报 “no such file or directory”
+	for _, d := range []string{"", "topics", "concepts", "courses", "notes", "trash"} {
+		_ = os.MkdirAll(filepath.Join(root, d), 0o755)
+	}
+	return &Store{Root: root}
+}
 
 func nowUnix() int64 { return time.Now().Unix() }
 

@@ -642,3 +642,15 @@ data/
 | 可观测性 | `api/metrics.go`：最外层 `metricsWrap` 记录 class/method/status 计数与 sum/count；`GET /metrics`（Prometheus 文本：uptime、topics、请求、耗时、db 大小、events 按 kind）；`docs/OBSERVABILITY.md`；`uptime.yml` 走 `vars.UPTIME_URL` | `/metrics` 实测输出正常（含 ask_stream 请求与耗时） |
 | 版本 | `0.7-go` | — |
 | 未做 | 资料导入与出处锚点（P2 业务重点）、请求级结构化日志/直方图/告警 | — |
+
+
+---
+
+## 27. 2026-12-22 浏览器实测流式 + 全新数据目录修复
+
+- 浏览器（1440）实走：输入「为什么天空是蓝色的？」点击「画给我看」。
+  - 导航到 `/topic/<id>`：28.3 秒（当次模型较慢，接口直测曾为 7.6 秒）；此时 `generating=true`、四页 detail 长度全为 0 —— 骨架先出、正文尚未开始。
+  - 第 1 页正文出现在 DOM：38.8 秒（页面轮询自动刷新，未手动刷新）。
+  - 四页 detail 落盘顺序：164 → 158 → 161 → 133 字；57.6 秒 `generating=false`；`__errs` 为 0。
+- 发现并修复：全新数据目录没有 `topics/` 等子目录，`/api/topics` 报 500（前端显示「后端处理失败」）→ `store.New` 启动时自动 `MkdirAll` 建 `topics / concepts / courses / notes / trash`。
+- 局限：首图耗时随模型波动（7.6–28.3 秒），降方差需要缩短 outline 输出或并行预热，留待后续。
