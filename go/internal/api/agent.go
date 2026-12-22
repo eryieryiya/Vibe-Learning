@@ -194,8 +194,13 @@ func (s *Server) agentPlan(w http.ResponseWriter, r *http.Request) {
 	if len([]rune(goal)) > 200 {
 		goal = string([]rune(goal)[:200])
 	}
-	if s.AuthOn && !s.quotaCheck(w, r) {
-		return
+	quotaCommitted := false
+	if s.AuthOn {
+		releaseQuota, quotaOK := s.reserveQuota(w, r)
+		if !quotaOK {
+			return
+		}
+		defer func() { releaseQuota(quotaCommitted) }()
 	}
 	start := time.Now()
 	cl := s.clientWith(s.Model, 60)
@@ -205,7 +210,7 @@ func (s *Server) agentPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.AuthOn {
-		s.quotaNote(r)
+		quotaCommitted = true
 	}
 	writeJSON(w, 200, map[string]any{
 		"answer":    answer,

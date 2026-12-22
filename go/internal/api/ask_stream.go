@@ -50,9 +50,12 @@ func (s *Server) askStream(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]any{"error": "stream_new_only", "message": "流式只支持新话题；追问请用 /api/ask"})
 		return
 	}
-	if !s.quotaCheck(w, r) {
+	releaseQuota, quotaOK := s.reserveQuota(w, r)
+	if !quotaOK {
 		return
 	}
+	quotaCommitted := false
+	defer func() { releaseQuota(quotaCommitted) }()
 
 	key, _ := llm.APIKey(s.Store.Root)
 	base := s.LLMBase
@@ -140,7 +143,7 @@ func (s *Server) askStream(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]any{"error": err.Error()})
 		return
 	}
-	s.quotaNote(r)
+	quotaCommitted = true
 
 	flusher, _ := w.(http.Flusher)
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")

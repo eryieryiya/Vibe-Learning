@@ -695,3 +695,15 @@ data/
 | 后台资料 | `GET /api/admin/sources`（跨用户扫描 + 汇总 + 搜索），`collectAdminSources` 可单测 | `TestCollectAdminSources`；浏览器实测管理员「资料」分区：统计卡、类型标签、前五用量、两条记录、375px 无溢出、错误 0 |
 | 依赖与镜像 | 引入 `ledongthuc/pdf`、`golang.org/x/net/html`；`go.mod` → go 1.26；`Dockerfile` 基础镜像 `golang:1.26-alpine` | `go test ./...` 全过；CI 用 `go-version-file` 跟进 |
 | 文档 | `docs/SOURCES.md` 增「文件导入」「网页正文提取」「后台资料视图」与局限；README 功能表更新 | — |
+
+
+---
+
+## 31. 2026-12-22 Push 式 CD、额度管理归管理员、请求准入原子预留
+
+| 项目 | 实现 | 验证 |
+|---|---|---|
+| Push 式 CD | `release.yml` 新增 `deploy` 任务：下载 `server-bundle` artifact → 写临时 deploy key / known_hosts（严格校验）→ scp 到服务器 → `VIBE_TARBALL=... deploy.sh` → 校验 `/healthz` 与 `VERSION`。Secrets：`DEPLOY_HOST`、`DEPLOY_SSH_KEY`（必填），`DEPLOY_USER`/`DEPLOY_PORT`/`DEPLOY_KNOWN_HOSTS`（可选）；未配置时跳过并 warning。服务器 `vibe-deploy.timer` 已 `disable --now` 停止轮询 | 新增 `tools/push-deploy.sh`（本地等价推送），本轮发布 v0.11.0 由它实际完成 |
+| 额度管理 | SQLite schema v3：`users.quota_limit`（个人覆盖）+ `settings` 表（`quota_guest/quota_user/quota_ip_gen/quota_daily_cap`）；`GET/POST /api/admin/quota`、`POST /api/admin/users action=quota`；后台新增「额度」分区（全局四项 + 今日用量 + 每用户覆盖输入），账号列表显示 `今日 used/limit`；修改写审计 `quota.update` / `user.quota` | `TestQuotaConfigAndOverride`；本地账号模式后台实测 |
+| 最后一个请求不中断 | `quotaCheck` + 事后 `quotaNote` 改为 `reserveQuota`：准入时在互斥锁内一次性完成「检查用户额度 + IP 生成数 + 全站上限 → 占用 1 次」，返回 release 回调；请求一旦准入不再检查额度，失败/中断释放 1 次（`usage.n`、`ip_usage.gens` 回退）；`/api/ask`、`/api/ask/stream`、`/api/agent/plan` 全部接入 | `TestReserveQuotaLastSlotRefund`（占最后 1 次→第二个 429→退款→可再请求）、`TestReserveQuotaConcurrent`（12 并发抢 3 个名额只放行 3 个且 used=3） |
+| 文档 | `docs/CICD.md` push 部署 + Secrets 表 + 本地脚本；`docs/DEPLOY.md` 额度说明；`docs/DATABASE.md` v3；README 更新 | — |

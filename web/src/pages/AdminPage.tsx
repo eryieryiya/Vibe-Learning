@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   Activity,
   FileText,
+  Gauge,
   FileWarning,
   ListChecks,
   RefreshCw,
@@ -20,12 +21,15 @@ import {
   adminUserAction,
   getAdminAudit,
   getAdminOverview,
+  getAdminQuota,
   getAdminReports,
   getAdminSources,
   getAdminUsage,
   listAdminUsers,
   type AdminAuditEntry,
+  setAdminQuota,
   type AdminOverview,
+  type AdminQuota,
   type AdminReport,
   type AdminSourcesResponse,
   type AdminSourceRow,
@@ -37,11 +41,12 @@ import { apiErrorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
 
-type Tab = "overview" | "users" | "sources" | "reports" | "usage" | "audit";
+type Tab = "overview" | "users" | "quota" | "sources" | "reports" | "usage" | "audit";
 
 const TABS: Array<{ key: Tab; label: string; icon: typeof Users }> = [
   { key: "overview", label: "概览", icon: Activity },
   { key: "users", label: "账号", icon: Users },
+  { key: "quota", label: "额度", icon: Gauge },
   { key: "sources", label: "资料", icon: FileText },
   { key: "reports", label: "举报", icon: FileWarning },
   { key: "usage", label: "用量", icon: ListChecks },
@@ -97,6 +102,10 @@ export default function AdminPage() {
   const [usage, setUsage] = useState<AdminUsageDay[]>([]);
   const [audit, setAudit] = useState<AdminAuditEntry[]>([]);
   const [sources, setSources] = useState<AdminSourcesResponse | null>(null);
+  const [quota, setQuota] = useState<AdminQuota | null>(null);
+  const [quotaForm, setQuotaForm] = useState({ guest: "", user: "", ipGen: "", dailyCap: "" });
+  const [quotaDrafts, setQuotaDrafts] = useState<Record<string, string>>({});
+  const [quotaBusy, setQuotaBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
@@ -114,6 +123,7 @@ export default function AdminPage() {
         getAdminUsage(),
         getAdminAudit(),
         getAdminSources(appliedQ),
+        getAdminQuota(),
       ]),
     [appliedQ],
   );
@@ -122,7 +132,7 @@ export default function AdminPage() {
     if (!allowed) return;
     let alive = true;
     load().then(
-      ([ov, us, rp, ug, au, sc]) => {
+      ([ov, us, rp, ug, au, sc, qt]) => {
         if (!alive) return;
         setOverview(ov);
         setUsers(us.users ?? []);
@@ -131,6 +141,18 @@ export default function AdminPage() {
         setUsage(ug.days ?? []);
         setAudit(au.entries ?? []);
         setSources(sc);
+        setQuota(qt);
+        setQuotaForm({
+          guest: String(qt.defaults.guest),
+          user: String(qt.defaults.user),
+          ipGen: String(qt.defaults.ipGen),
+          dailyCap: String(qt.defaults.dailyCap),
+        });
+        const drafts: Record<string, string> = {};
+        for (const u of qt.users ?? []) {
+          drafts[u.id] = u.quotaOverride > 0 ? String(u.quotaOverride) : "";
+        }
+        setQuotaDrafts(drafts);
         setLoaded(true);
         setError("");
       },
@@ -173,6 +195,67 @@ export default function AdminPage() {
     },
     [],
   );
+
+  const saveQuotaDefaults = () => {
+    const parse = (v: string) => {
+      const s = v.trim();
+      if (s === "" || !/^\d+$/.test(s)) return Number.NaN;
+      return Number(s);
+    };
+    const guest = parse(quotaForm.guest);
+    const user = parse(quotaForm.user);
+    const ipGen = parse(quotaForm.ipGen);
+    const dailyCap = parse(quotaForm.dailyCap);
+    if ([guest, user, ipGen, dailyCap].some((n) => Number.isNaN(n))) {
+      toast.error("额度必须是非负整数");
+      return;
+    }
+    if (guest < 1 || guest > 10000 || user < 1 || user > 10000) {
+      toast.error("游客 / 注册用户每日额度需在 1–10000 之间");
+      return;
+    }
+    if (ipGen < 0 || ipGen > 10000 || dailyCap < 0 || dailyCap > 1000000) {
+      toast.error("IP 或全站额度超出允许范围");
+      return;
+    }
+    setQuotaBusy(true);
+    setAdminQuota({ guest, user, ipGen, dailyCap }).then(
+      () => {
+        setQuotaBusy(false);
+        toast.success("全局额度已更新");
+        setReload((n) => n + 1);
+      },
+      (err: unknown) => {
+        setQuotaBusy(false);
+        toast.error(apiErrorMessage(err));
+      },
+    );
+  };
+
+  const saveUserQuota = (uid: string, draft: string) => {
+    const s = draft.trim();
+    if (s !== "" && !/^\d+$/.test(s)) {
+      toast.error("个人额度必须是非负整数（0 表示恢复默认）");
+      return;
+    }
+    const limit = s === "" ? 0 : Number(s);
+    if (limit < 0 || limit > 10000) {
+      toast.error("个人额度需在 0–10000 之间");
+      return;
+    }
+    setBusyId(uid);
+    adminUserAction(uid, "quota", { limit }).then(
+      () => {
+        setBusyId("");
+        toast.success(limit === 0 ? "已恢复默认额度" : `个人额度已设为 ${limit} 次/日`);
+        setReload((n) => n + 1);
+      },
+      (err: unknown) => {
+        setBusyId("");
+        toast.error(apiErrorMessage(err));
+      },
+    );
+  };
 
   const search = (event: FormEvent) => {
     event.preventDefault();
@@ -348,7 +431,8 @@ export default function AdminPage() {
                                 {isSelf ? <span className="ml-1 text-xs text-muted-foreground">（你）</span> : null}
                               </p>
                               <p className="font-mono text-[11px] text-muted-foreground">
-                                {u.id} · 建号 {fmtTime(u.createdAt)} · 话题 {u.topics} · 今日 {u.usageToday}
+                                {u.id} · 建号 {fmtTime(u.createdAt)} · 话题 {u.topics} · 今日 {u.usageToday}/{u.quotaLimit ?? "—"}
+                                {u.quotaOverride ? "（个人额度）" : ""}
                               </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -400,6 +484,125 @@ export default function AdminPage() {
                 )}
               </CardContent>
             </Card>
+          ) : null}
+
+          {tab === "quota" && quota ? (
+            <div className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <StatCard label="游客每日" value={quota.defaults.guest} hint="每个游客账号的每日生成次数" />
+                <StatCard label="注册用户每日" value={quota.defaults.user} hint="每个注册账号的每日生成次数" />
+                <StatCard label="今日生成" value={quota.today.total} hint={`${quota.today.active} 人用过`} />
+                <StatCard
+                  label="全站每日上限"
+                  value={quota.defaults.dailyCap}
+                  hint={quota.defaults.dailyCap > 0 ? "达到后拒绝新请求" : "0 表示不限"}
+                />
+              </div>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">全局额度（仅管理员可改）</CardTitle>
+                  <CardDescription>
+                    修改后立刻对之后的请求生效；请求一旦准入就会处理完，不会被额度变化或并发请求中断；失败会退还额度。变更记入审计。
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                      游客每日
+                      <Input
+                        className="h-8 text-sm"
+                        inputMode="numeric"
+                        aria-label="游客每日额度"
+                        value={quotaForm.guest}
+                        onChange={(e) => setQuotaForm((f) => ({ ...f, guest: e.target.value }))}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                      注册用户每日
+                      <Input
+                        className="h-8 text-sm"
+                        inputMode="numeric"
+                        aria-label="注册用户每日额度"
+                        value={quotaForm.user}
+                        onChange={(e) => setQuotaForm((f) => ({ ...f, user: e.target.value }))}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                      每 IP 每日生成（0 不限）
+                      <Input
+                        className="h-8 text-sm"
+                        inputMode="numeric"
+                        aria-label="每 IP 每日生成数"
+                        value={quotaForm.ipGen}
+                        onChange={(e) => setQuotaForm((f) => ({ ...f, ipGen: e.target.value }))}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                      全站每日上限（0 不限）
+                      <Input
+                        className="h-8 text-sm"
+                        inputMode="numeric"
+                        aria-label="全站每日上限"
+                        value={quotaForm.dailyCap}
+                        onChange={(e) => setQuotaForm((f) => ({ ...f, dailyCap: e.target.value }))}
+                      />
+                    </label>
+                  </div>
+                  <Button type="button" size="sm" className="self-start" disabled={quotaBusy} onClick={saveQuotaDefaults}>
+                    {quotaBusy ? "保存中…" : "保存全局额度"}
+                  </Button>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">今日用量与个人额度</CardTitle>
+                  <CardDescription>个人额度填 0 保存即恢复为默认；留空也按默认处理。</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {quota.users.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">还没有账号。</p>
+                  ) : (
+                    <ul className="flex flex-col gap-2">
+                      {quota.users.map((u) => (
+                        <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card p-2.5">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium">
+                              {u.email || "（未绑定邮箱的游客）"}
+                              {u.guest ? <span className="ml-1 text-[11px] text-muted-foreground">游客</span> : null}
+                              {u.disabled ? <span className="ml-1 text-[11px] text-destructive">已停用</span> : null}
+                            </p>
+                            <p className="font-mono text-[11px] text-muted-foreground">
+                              今日 {u.used} / {u.limit}
+                              {u.quotaOverride > 0 ? ` · 个人额度 ${u.quotaOverride}` : " · 默认额度"}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Input
+                              className="h-7 w-20 text-xs"
+                              inputMode="numeric"
+                              aria-label={`${u.email || u.id} 个人额度`}
+                              placeholder="默认"
+                              value={quotaDrafts[u.id] ?? ""}
+                              onChange={(e) => setQuotaDrafts((d) => ({ ...d, [u.id]: e.target.value }))}
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-xs"
+                              disabled={busyId === u.id}
+                              onClick={() => saveUserQuota(u.id, quotaDrafts[u.id] ?? "")}
+                            >
+                              保存
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           ) : null}
 
           {tab === "sources" ? (

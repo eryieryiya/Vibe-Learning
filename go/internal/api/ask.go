@@ -44,9 +44,12 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]any{"error": "question too long"})
 		return
 	}
-	if !s.quotaCheck(w, r) {
+	releaseQuota, quotaOK := s.reserveQuota(w, r)
+	if !quotaOK {
 		return
 	}
+	quotaCommitted := false
+	defer func() { releaseQuota(quotaCommitted) }()
 	t0 := time.Now()
 	// 追问：带 topicId（且 mode 不为 new）就留在这张图里；否则走新建
 	topicID := ""
@@ -70,7 +73,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		}
 		out["mode"] = m
 		out["elapsed"] = float64(int(time.Since(t0).Seconds()*10+0.5)) / 10
-		s.quotaNote(r)
+		quotaCommitted = true
 		if str(res["kind"]) == "patch" {
 			rec, _ := s.Store.ReadTopic(topicID)
 			out["spec"] = rec["spec"]
@@ -170,7 +173,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.quotaNote(r)
+	quotaCommitted = true
 	cid := "c" + strings.ReplaceAll(id, "-", "")
 	title := str(spec["title"])
 	summary := str(spec["summary"])

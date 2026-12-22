@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -169,8 +170,9 @@ func (s *Server) adminUsers(w http.ResponseWriter, r *http.Request) {
 			}
 			out = append(out, map[string]any{
 				"id": u.ID, "email": u.Email, "guest": u.Guest, "admin": u.Admin,
-				"disabled": u.Disabled, "createdAt": u.CreatedAt,
-				"topics": s.userTopicsCount(u.ID), "usageToday": usage.used(u.ID),
+				"disabled": u.Disabled, "createdAt": u.CreatedAt, "quotaOverride": u.QuotaLimit,
+				"quotaLimit": s.quotaForUser(u),
+				"topics":     s.userTopicsCount(u.ID), "usageToday": usage.used(u.ID),
 			})
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "users": out, "total": len(out), "self": adminID})
@@ -190,8 +192,34 @@ func (s *Server) adminUsers(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]any{"error": "need id and action"})
 		return
 	}
-	if action != "disable" && action != "enable" && action != "promote" && action != "demote" && action != "delete" {
+	if action != "disable" && action != "enable" && action != "promote" && action != "demote" && action != "delete" && action != "quota" {
 		writeJSON(w, 400, map[string]any{"error": "unknown action"})
+		return
+	}
+	if action == "quota" {
+		lim := intOf(b["limit"])
+		if lim < 0 || lim > 10000 {
+			writeJSON(w, 400, map[string]any{"error": "bad_quota", "message": "个人额度需在 0–10000 之间（0 表示恢复默认）"})
+			return
+		}
+		a := s.auth
+		a.mu.Lock()
+		u := a.users[tid]
+		if u == nil {
+			a.mu.Unlock()
+			writeJSON(w, 404, map[string]any{"error": "no such user"})
+			return
+		}
+		u.QuotaLimit = lim
+		a.saveLocked()
+		info := map[string]any{"id": u.ID, "email": u.Email, "quotaOverride": u.QuotaLimit, "quotaLimit": s.quotaForUser(*u)}
+		a.mu.Unlock()
+		detail := "恢复默认额度"
+		if lim > 0 {
+			detail = fmt.Sprintf("每日额度 %d 次", lim)
+		}
+		s.appendAudit(adminID, "user.quota", tid, strings.TrimSpace(str(info["email"])+" "+detail))
+		writeJSON(w, 200, map[string]any{"ok": true, "action": action, "user": info})
 		return
 	}
 	if tid == adminID && (action == "disable" || action == "demote" || action == "delete") {

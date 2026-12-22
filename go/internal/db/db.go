@@ -17,7 +17,7 @@ type DB struct {
 	Path string
 }
 
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 // Open 打开（必要时创建）数据库并执行迁移。
 func Open(path string) (*DB, error) {
@@ -112,6 +112,14 @@ CREATE TABLE IF NOT EXISTS audit (
 	detail TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_audit_at ON audit(at DESC);
+`},
+		{3, `
+ALTER TABLE users ADD COLUMN quota_limit INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS settings (
+	key TEXT PRIMARY KEY,
+	value TEXT NOT NULL DEFAULT '',
+	updated_at REAL NOT NULL DEFAULT 0
+);
 `},
 	}
 	for _, st := range steps {

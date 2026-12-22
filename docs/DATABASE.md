@@ -8,10 +8,10 @@
 
 | 存储 | 内容 | 理由 |
 |---|---|---|
-| SQLite `data/vibe.db` | 账号、会话、每日额度、IP 限流、管理员审计、行为事件 | 需要约束（唯一邮箱、会话外键）、事务、按天/类型聚合查询 |
+| SQLite `data/vibe.db` | 账号（含个人额度覆盖）、会话、每日额度、IP 限流、管理员审计、行为事件、额度配置 | 需要约束（唯一邮箱、会话外键）、事务、按天/类型聚合查询 |
 | 文件（JSON / Markdown，原子写 + 手改历史 `edits`） | 话题正文、概念、课程、笔记、设置 | 一篇话题一个文件，导出/搬移/人工修复方便；`data/u/<uid>/` 天然隔离账号 |
 
-## Schema（当前版本 2）
+## Schema（当前版本 3）
 
 ```sql
 -- v1
@@ -40,6 +40,22 @@ CREATE TABLE audit (
   action TEXT NOT NULL DEFAULT '', target TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '');
 CREATE INDEX idx_audit_at ON audit(at DESC);
 ```
+
+### v3 增量（额度管理归管理员）
+
+```sql
+ALTER TABLE users ADD COLUMN quota_limit INTEGER NOT NULL DEFAULT 0; -- 0 = 用全局默认
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL DEFAULT '',
+  updated_at REAL NOT NULL DEFAULT 0
+);
+-- settings 里的额度键：quota_guest / quota_user / quota_ip_gen / quota_daily_cap
+```
+
+- 有效额度 = 个人 `quota_limit`（>0 时）→ 全局 `settings.quota_guest` / `quota_user` → 环境变量 → 内置常量（3 / 20）。
+- 准入用进程内互斥锁把「检查 + 占用 1 次」做成原子操作：并发抢最后一个名额只会放行一个；请求一旦准入就处理到底，中途不再检查额度；失败或中断会退还 1 次（`usage.n` 与 `ip_usage.gens` 同步回退）。
+- 管理员接口：`GET /api/admin/quota`（配置 + 今日各账号用量）、`POST /api/admin/quota`（改全局四项）、`POST /api/admin/users` 的 `action=quota`（个人额度覆盖，0 = 恢复默认）；均写审计。
 
 ## 迁移与运行参数
 

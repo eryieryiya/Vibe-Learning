@@ -33,3 +33,4 @@ web/dist/
 
 # 备份与临时文件
 *.tar.gz
+.deploy/

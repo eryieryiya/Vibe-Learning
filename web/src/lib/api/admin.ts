@@ -34,6 +34,8 @@ export interface AdminUser {
   createdAt: number;
   topics: number;
   usageToday: number;
+  quotaLimit?: number;
+  quotaOverride?: number;
 }
 
 export interface AdminUsersResponse {
@@ -43,7 +45,7 @@ export interface AdminUsersResponse {
   self: string;
 }
 
-export type AdminUserAction = "disable" | "enable" | "promote" | "demote" | "delete";
+export type AdminUserAction = "disable" | "enable" | "promote" | "demote" | "delete" | "quota";
 
 export interface AdminReport {
   at?: number;
@@ -81,9 +83,10 @@ export function listAdminUsers(q: string, options?: RequestOptions): Promise<Adm
 export function adminUserAction(
   id: string,
   action: AdminUserAction,
+  extra?: Record<string, unknown>,
   options?: RequestOptions,
 ): Promise<{ ok: boolean; action?: string; message?: string }> {
-  return apiPost("/api/admin/users", { id, action }, options);
+  return apiPost("/api/admin/users", { ...(extra ?? {}), id, action }, options);
 }
 
 export function getAdminReports(options?: RequestOptions): Promise<{ ok: boolean; reports: AdminReport[] }> {
@@ -124,4 +127,40 @@ export interface AdminSourcesResponse {
 export function getAdminSources(q: string, options?: RequestOptions): Promise<AdminSourcesResponse> {
   const query = q.trim() === "" ? undefined : { q: q.trim() };
   return apiGet<AdminSourcesResponse>("/api/admin/sources", { ...options, query });
+}
+
+export interface AdminQuotaDefaults {
+  guest: number;
+  user: number;
+  ipGen: number;
+  dailyCap: number;
+}
+
+export interface AdminQuotaUser {
+  id: string;
+  email: string;
+  guest: boolean;
+  admin: boolean;
+  disabled: boolean;
+  used: number;
+  limit: number;
+  quotaOverride: number;
+}
+
+export interface AdminQuota {
+  ok: boolean;
+  defaults: AdminQuotaDefaults;
+  today: { total: number; active: number };
+  users: AdminQuotaUser[];
+}
+
+export function getAdminQuota(options?: RequestOptions): Promise<AdminQuota> {
+  return apiGet<AdminQuota>("/api/admin/quota", options);
+}
+
+export function setAdminQuota(
+  body: Partial<AdminQuotaDefaults>,
+  options?: RequestOptions,
+): Promise<{ ok: boolean; defaults: AdminQuotaDefaults }> {
+  return apiPost("/api/admin/quota", body, options);
 }

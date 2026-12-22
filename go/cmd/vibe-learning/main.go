@@ -73,7 +73,7 @@ func main() {
 	}
 
 	st := store.New(root)
-	srv := api.New(st, "0.10-go", model)
+	srv := api.New(st, "0.11-go", model)
 	srv.LLMBase = env("VIBE_LEARNING_BASE_URL", "https://opencode.ai/zen/go/v1")
 	srv.WebDir = env("VIBE_LEARNING_WEB", "")
 	if srv.WebDir == "" {

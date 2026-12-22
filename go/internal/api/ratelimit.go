@@ -63,6 +63,16 @@ func (s *ipStore) addGen(ip string) {
 		ON CONFLICT(day, ip) DO UPDATE SET gens = gens + 1`, todayKey(), ip)
 }
 
+// subGen：退款一次 IP 生成计数（请求失败或中断时）。
+func (s *ipStore) subGen(ip string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return
+	}
+	_, _ = s.db.Exec(`UPDATE ip_usage SET gens = gens - 1 WHERE day = ? AND ip = ? AND gens > 0`, todayKey(), ip)
+}
+
 func envInt(name string, def int) int {
 	v := strings.TrimSpace(os.Getenv(name))
 	if v == "" {
@@ -94,6 +104,6 @@ func (s *Server) clientIP(r *http.Request) string {
 	return host
 }
 
-func (s *Server) dailyCap() int   { return envInt("VIBE_LEARNING_DAILY_CAP", 0) }
+func (s *Server) dailyCap() int   { return s.quotaCfg().DailyCap }
 func (s *Server) guestPerIP() int { return envInt("VIBE_LEARNING_GUEST_PER_IP", 3) }
-func (s *Server) genPerIP() int   { return envInt("VIBE_LEARNING_GEN_PER_IP", 10) }
+func (s *Server) genPerIP() int   { return s.quotaCfg().IPGen }

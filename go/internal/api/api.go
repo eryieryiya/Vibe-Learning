@@ -186,6 +186,7 @@ func (s *Server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/usage", s.adminUsage)
 	mux.HandleFunc("/api/admin/db", s.adminDB)
 	mux.HandleFunc("/api/admin/sources", s.adminSources)
+	mux.HandleFunc("/api/admin/quota", s.adminQuota)
 	mux.Handle("/", s.staticHandler())
 }
 

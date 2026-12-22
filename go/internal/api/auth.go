@@ -25,14 +25,15 @@ import (
 // 关闭时行为与原来完全一致：单个默认用户、数据在 data/ 根目录。
 
 type authUser struct {
-	ID        string  `json:"id"`
-	Email     string  `json:"email"`
-	Salt      string  `json:"salt"`
-	Hash      string  `json:"hash"`
-	Guest     bool    `json:"guest"`
-	Admin     bool    `json:"admin"`
-	Disabled  bool    `json:"disabled"`
-	CreatedAt float64 `json:"createdAt"`
+	ID         string  `json:"id"`
+	Email      string  `json:"email"`
+	Salt       string  `json:"salt"`
+	Hash       string  `json:"hash"`
+	Guest      bool    `json:"guest"`
+	Admin      bool    `json:"admin"`
+	Disabled   bool    `json:"disabled"`
+	QuotaLimit int     `json:"quotaLimit,omitempty"`
+	CreatedAt  float64 `json:"createdAt"`
 }
 
 type session struct {
@@ -62,11 +63,11 @@ func (a *authStore) load() {
 	if a.db == nil {
 		return
 	}
-	if rows, err := a.db.Query(`SELECT id, email, guest, admin, disabled, created_at, salt, hash FROM users`); err == nil {
+	if rows, err := a.db.Query(`SELECT id, email, guest, admin, disabled, created_at, salt, hash, quota_limit FROM users`); err == nil {
 		for rows.Next() {
 			u := &authUser{}
 			var guest, admin, disabled int
-			if rows.Scan(&u.ID, &u.Email, &guest, &admin, &disabled, &u.CreatedAt, &u.Salt, &u.Hash) == nil {
+			if rows.Scan(&u.ID, &u.Email, &guest, &admin, &disabled, &u.CreatedAt, &u.Salt, &u.Hash, &u.QuotaLimit) == nil {
 				u.Guest, u.Admin, u.Disabled = guest != 0, admin != 0, disabled != 0
 				a.users[u.ID] = u
 				if u.Email != "" {
@@ -105,8 +106,8 @@ func (a *authStore) saveLocked() {
 		return
 	}
 	for _, u := range a.users {
-		if _, err := tx.Exec(`INSERT INTO users(id, email, guest, admin, disabled, created_at, salt, hash) VALUES(?,?,?,?,?,?,?,?)`,
-			u.ID, normalizeEmail(u.Email), b2i(u.Guest), b2i(u.Admin), b2i(u.Disabled), u.CreatedAt, u.Salt, u.Hash); err != nil {
+		if _, err := tx.Exec(`INSERT INTO users(id, email, guest, admin, disabled, created_at, salt, hash, quota_limit) VALUES(?,?,?,?,?,?,?,?,?)`,
+			u.ID, normalizeEmail(u.Email), b2i(u.Guest), b2i(u.Admin), b2i(u.Disabled), u.CreatedAt, u.Salt, u.Hash, u.QuotaLimit); err != nil {
 			return
 		}
 	}
@@ -426,6 +427,41 @@ func (u *usageStore) inc(uid string) int {
 	return n
 }
 
+// dec：退款一次预留（生成失败或请求中断时回补额度）。
+func (u *usageStore) dec(uid string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	d := auxDB(u.root)
+	if d == nil {
+		return
+	}
+	_, _ = d.Exec(`UPDATE usage SET n = n - 1 WHERE day = ? AND uid = ? AND n > 0`, todayKey(), uid)
+}
+
+// todayAll：今天每个账号的生成计数。
+func (u *usageStore) todayAll() map[string]int {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	out := map[string]int{}
+	d := auxDB(u.root)
+	if d == nil {
+		return out
+	}
+	rows, err := d.Query(`SELECT uid, n FROM usage WHERE day = ? AND n > 0`, todayKey())
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var uid string
+		var n int
+		if rows.Scan(&uid, &n) == nil {
+			out[uid] = n
+		}
+	}
+	return out
+}
+
 // daily：最近 days 天的生成计数（含活跃用户数）。
 func (u *usageStore) daily(days int) []map[string]any {
 	u.mu.Lock()
@@ -481,64 +517,8 @@ func (s *Server) uidOf(r *http.Request) string {
 	return strings.TrimSpace(r.Header.Get("X-VL-UID"))
 }
 
-func (s *Server) quotaLimit(uid string) int {
-	// 测试/部署可临时覆盖：VIBE_LEARNING_GUEST_QUOTA / VIBE_LEARNING_USER_QUOTA
-	if s.auth.isGuest(uid) {
-		if n, err := strconv.Atoi(os.Getenv("VIBE_LEARNING_GUEST_QUOTA")); err == nil && n >= 0 {
-			return n
-		}
-		return guestDailyQuota
-	}
-	if n, err := strconv.Atoi(os.Getenv("VIBE_LEARNING_USER_QUOTA")); err == nil && n >= 0 {
-		return n
-	}
-	return userDailyQuota
-}
-
 func (s *Server) quotaUsed(uid string) int {
 	return getUsage(s.baseRoot).used(uid)
-}
-
-// quotaCheck 在生成前调用：线上模式下超限返回 429 并拒绝。
-func (s *Server) quotaCheck(w http.ResponseWriter, r *http.Request) bool {
-	if !s.AuthOn {
-		return true
-	}
-	uid := s.uidOf(r)
-	if uid == "" {
-		writeJSON(w, 401, map[string]any{"error": "unauthorized", "message": "请先登录或使用游客试用"})
-		return false
-	}
-	limit := s.quotaLimit(uid)
-	used := s.quotaUsed(uid)
-	if used >= limit {
-		writeJSON(w, 429, map[string]any{"error": "quota_exceeded", "used": used, "limit": limit,
-			"message": fmt.Sprintf("今天的生成次数用完了（%d/%d）。注册后每天 %d 次。", used, limit, userDailyQuota)})
-		return false
-	}
-	if g := s.genPerIP(); g > 0 {
-		if _, gens := getIPStore(s.baseRoot).get(s.clientIP(r)); gens >= g {
-			writeJSON(w, 429, map[string]any{"error": "ip_limit", "limit": g,
-				"message": "这台设备今天的生成次数用完了，请明天再试或注册账号。"})
-			return false
-		}
-	}
-	if capN := s.dailyCap(); capN > 0 && getUsage(s.baseRoot).todayTotal() >= capN {
-		writeJSON(w, 429, map[string]any{"error": "global_limit", "limit": capN,
-			"message": "今天全站生成额度已经用完，明天再来。"})
-		return false
-	}
-	return true
-}
-
-func (s *Server) quotaNote(r *http.Request) {
-	if !s.AuthOn {
-		return
-	}
-	if uid := s.uidOf(r); uid != "" {
-		getUsage(s.baseRoot).inc(uid)
-		getIPStore(s.baseRoot).addGen(s.clientIP(r))
-	}
 }
 
 func (s *Server) userStore(uid string) *store.Store {

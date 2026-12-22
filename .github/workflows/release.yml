@@ -48,6 +48,13 @@ jobs:
           sha256sum "vibe-learning-${GITHUB_REF_NAME}-linux-amd64.tar.gz" > "vibe-learning-${GITHUB_REF_NAME}-linux-amd64.tar.gz.sha256"
           ls -la *.tar.gz*
 
+      - name: Upload server bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-bundle
+          path: vibe-learning-*-linux-amd64.tar.gz
+          retention-days: 7
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -77,3 +84,80 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/vibe-learning:${{ github.ref_name }}
             ghcr.io/${{ github.repository_owner }}/vibe-learning:latest
+
+
+  # push 式 CD：Actions 直接 SSH 推送 tar 包到服务器并执行 deploy.sh（不再是服务器定时拉取）。
+  # 需要仓库 Secrets：DEPLOY_HOST、DEPLOY_SSH_KEY；可选 DEPLOY_USER（默认 root）、DEPLOY_PORT（默认 22）、
+  # DEPLOY_KNOWN_HOSTS（ssh-keyscan 输出，未配置时自动 ssh-keyscan 并记录指纹）。
+  deploy:
+    needs: assets
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - name: Check deploy secrets
+        id: check
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置 DEPLOY_HOST / DEPLOY_SSH_KEY，跳过 push 部署（在仓库 Settings → Secrets 配置后重新运行）"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download server bundle
+        if: steps.check.outputs.ready == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: server-bundle
+
+      - name: Prepare SSH
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          PORT="${DEPLOY_PORT:-22}"
+          if [ -n "$DEPLOY_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$PORT" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host deploy-target
+            HostName $DEPLOY_HOST
+            User ${DEPLOY_USER:-root}
+            Port $PORT
+            IdentityFile ~/.ssh/deploy_key
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 20
+          EOF
+          chmod 600 ~/.ssh/config
+
+      - name: Push tarball and deploy
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          TARBALL="vibe-learning-${TAG}-linux-amd64.tar.gz"
+          scp -i ~/.ssh/deploy_key -P "${DEPLOY_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$TARBALL" "${DEPLOY_USER:-root}@${DEPLOY_HOST}:/tmp/vibe-rel-${TAG}.tar.gz"
+          ssh -i ~/.ssh/deploy_key -p "${DEPLOY_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "${DEPLOY_USER:-root}@${DEPLOY_HOST}" \
+            "VIBE_TARBALL=/tmp/vibe-rel-${TAG}.tar.gz VIBE_TAG=${TAG} bash /opt/vibe-learning/deploy.sh"
+
+      - name: Verify health
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key -p "${DEPLOY_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "${DEPLOY_USER:-root}@${DEPLOY_HOST}" \
+            "curl -fsS -m 5 http://127.0.0.1:8081/healthz; echo; cat /opt/vibe-learning/VERSION"
